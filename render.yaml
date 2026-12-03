@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: autoinsight-market
+    runtime: python
+    region: singapore
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /ready
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: APP_ENV
+        value: production
+      - key: APP_SECRET
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: QSTASH_CURRENT_SIGNING_KEY
+        sync: false
+      - key: QSTASH_NEXT_SIGNING_KEY
+        sync: false
+      - key: QSTASH_DESTINATION_URL
+        sync: false
+      - key: SCHEDULER_TIMEZONE
+        value: Asia/Kolkata
+      - key: ENABLE_IN_PROCESS_SCHEDULER
+        value: "false"
+      - key: ENABLE_IN_PROCESS_SIMULATOR
+        value: "false"
+      - key: SEED_DEMO_CUSTOMERS
+        value: "false"
