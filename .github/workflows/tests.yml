@@ -1,0 +1,30 @@
+name: AutoInsight quality checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install application and test dependencies
+        run: python -m pip install -e ".[test]"
+      - name: Compile Python sources
+        run: python -m compileall -q app tests scripts migrations
+      - name: Run automated tests in isolated module processes
+        shell: bash
+        run: |
+          for test_file in tests/test_*.py; do
+            echo "Running $test_file"
+            python -m pytest -q "$test_file"
+          done
