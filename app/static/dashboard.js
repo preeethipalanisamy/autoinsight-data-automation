@@ -7,7 +7,7 @@ const esc = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>
 let managementTab='orders';
 let managementData={orders:[],products:[],sellers:[],customers:[],payments:[],categories:[]};
 let token=localStorage.getItem('ai_admin_token');
-let source=$('source-select')?.value||'AUTOINSIGHT_SYNTHETIC';
+let source=$('source-select')?.value||'AUTOINSIGHT_HISTORICAL';
 const api=async(path,options={})=>{const headers={'Content-Type':'application/json',...(options.headers||{})};if(token)headers.Authorization=`Bearer ${token}`;const r=await fetch(path,{...options,headers});const data=await r.json().catch(()=>({detail:`Server returned a non-JSON response (HTTP ${r.status}). The service may be restarting or temporarily unavailable.`}));if(!r.ok)throw new Error(data.detail||`Request failed (${r.status})`);return data;};
 function message(id,text,isError=false){$(id).textContent=text;$(id).classList.toggle('error',isError);}
 function toast(text){$('toast').textContent=text;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2300);}
@@ -76,12 +76,12 @@ async function loadOlistArchive(){const rows=await api('/api/admin/olist/source-
 
 async function loadDashboard(){
   try{
-    const [ov,trend,cats,ops]=await Promise.all([api('/api/analytics/overview'),api(`/api/analytics/trends?source_id=${source}`),api(`/api/analytics/categories?source_id=${source}`),api('/api/admin/operations')]);
+    const bundle=await api(`/api/admin/dashboard?source_id=${encodeURIComponent(source)}`);const ov=bundle;const trend=bundle.trends;const cats=bundle.categories;const ops=bundle.operations;
     const stats=ov.sources.find(x=>x.source_id===source)||{order_count:0,order_value:0,average_order_value:0,unique_customers:0,cancelled_orders:0,cancellation_rate:0};
     $('kpi-grid').innerHTML=kpi('Eligible item order value',moneyFor(stats.order_value,stats.currency_code||'INR'),'Excludes cancelled and payment-failed orders')+kpi('Orders',number(stats.order_count),'Distinct order records loaded')+kpi('Average order value',moneyFor(stats.average_order_value,stats.currency_code||'INR'),'Eligible item order value ÷ eligible order count')+kpi('Unique customers',number(stats.unique_customers),'Distinct customer identifiers');
     $('refresh-label').textContent=ov.last_successful_refresh?`Last successful refresh: ${new Date(ov.last_successful_refresh).toLocaleString()}`:'No successful refresh yet — create transactions and run the pipeline.';
-    $('source-description').textContent=source==='OLIST_HISTORICAL'?'Historical Olist data · BRL · 2016–2018 · not live business activity.':'Synthetic AutoInsight Market activity · INR-like demo values.';
-    drawTrends(trend);drawCategories(cats);drawRuns(ops.pipeline_runs);drawMonitoring(ops.monitoring);drawQuality(ops.quality_issues);drawQualitySummary(ops.quality_summary);drawLineage(ops.lineage_reconciliation);drawSimulator({});await loadManagement();await loadOlistArchive();
+    $('source-description').textContent=source==='AUTOINSIGHT_HISTORICAL'?'Pre-generated synthetic historical activity · INR · clearly labelled simulation.':(source==='OLIST_HISTORICAL'?'Retired legacy Olist archive · BRL.':'Live simulated AutoInsight Market activity · INR.');
+    drawTrends(trend);drawCategories(cats);drawRuns(ops.pipeline_runs);drawMonitoring(ops.monitoring);drawQuality(ops.quality_issues);drawQualitySummary(ops.quality_summary);drawLineage(ops.lineage_reconciliation);drawSimulator({});await loadManagement();
   }catch(e){toast(e.message);if(e.message.toLowerCase().includes('authentication')||e.message.toLowerCase().includes('token')||e.message.toLowerCase().includes('unauthorized')){token=null;localStorage.removeItem('ai_admin_token');showLogin();}}
 }
 function drawSimulator(s){if($('simulator-state'))$('simulator-state').textContent='Manual batch mode';if($('simulator-last-tick'))$('simulator-last-tick').textContent='No background transaction generator is running.';}
@@ -94,13 +94,16 @@ $('source-select').addEventListener('change',e=>{source=e.target.value;currentBu
 $('run-pipeline-button').addEventListener('click',async()=>{const b=$('run-pipeline-button');b.disabled=true;b.textContent='Running…';try{const r=await api('/api/admin/pipeline/run',{method:'POST'});toast(`Pipeline complete · ${number(r.records_loaded)} records loaded`);await loadDashboard();}catch(e){toast(e.message);}finally{b.disabled=false;b.textContent='Run pipeline now';}});
 $('generate-batch-button').addEventListener('click',async()=>{const b=$('generate-batch-button');b.disabled=true;b.textContent='Generating…';try{const r=await api('/api/admin/simulator/batch',{method:'POST',body:JSON.stringify({count:Number($('batch-count').value),period:$('batch-period').value,period_start:$('batch-period-start').value||null,payment_failure_rate:Number($('failure-rate').value),cancellation_rate:Number($('cancellation-rate').value)})});message('simulator-message',`Created ${r.created} synthetic transactions for the ${r.period} period · ${r.payment_failed} payment failures · ${r.cancelled} cancellations. Run ETL to load the new records.`);toast('Manual synthetic batch committed.');await loadDashboard();}catch(e){message('simulator-message',e.message,true);}finally{b.disabled=false;b.textContent='Generate batch';}});
 $('run-scenario-button').addEventListener('click',async()=>{const b=$('run-scenario-button');b.disabled=true;b.textContent='Running…';try{const r=await api('/api/admin/simulator/scenario',{method:'POST',body:JSON.stringify({scenario:$('scenario-select').value,volume:Number($('scenario-volume').value)})});message('simulator-message',`Scenario ${r.scenario} completed. ${r.note||r.action||''}`);await loadDashboard();}catch(e){message('simulator-message',e.message,true);}finally{b.disabled=false;b.textContent='Run scenario';}});
-$('olist-ingest-button').addEventListener('click',async()=>{const b=$('olist-ingest-button');b.disabled=true;b.textContent='Ingesting…';try{const r=await api('/api/admin/olist/ingest',{method:'POST'});message('olist-message',`Olist ingestion complete: ${number(r.records_loaded)} new facts · ${number(r.records_updated)} existing facts updated · ${number(r.duplicates_skipped)} duplicate source rows skipped.`);source='OLIST_HISTORICAL';$('source-select').value=source;await loadDashboard();}catch(e){message('olist-message',e.message,true);}finally{b.disabled=false;b.textContent='Ingest Olist files';}});
 
 async function loadManagement(){
-  const [orders,products,sellers,customers,payments,categories]=await Promise.all([
-    api('/api/admin/orders'),api('/api/admin/products'),api('/api/admin/sellers'),
-    api('/api/admin/customers'),api('/api/admin/payments'),api('/api/categories')
-  ]);
+  // Serialize management fetches to avoid six concurrent DB-backed requests
+  // competing for memory on the 512 MB Render instance.
+  const orders=await api('/api/admin/orders');
+  const products=await api('/api/admin/products');
+  const sellers=await api('/api/admin/sellers');
+  const customers=await api('/api/admin/customers');
+  const payments=await api('/api/admin/payments');
+  const categories=await api('/api/categories');
   managementData={orders,products,sellers,customers,payments,categories};renderManagement();
 }
 function managementTable(head,rows){return `<div class="table-wrap"><table><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows||'<tr><td colspan="8">No records available.</td></tr>'}</tbody></table></div>`;}
@@ -152,4 +155,5 @@ $('report-start').value=isoDate(reportStartDefault);$('report-end').value=isoDat
 $('report-start').addEventListener('change',()=>{currentBusinessReport=null;$('download-report-button').disabled=true;});
 $('report-end').addEventListener('change',()=>{currentBusinessReport=null;$('download-report-button').disabled=true;});
 if(token){showApp();loadDashboard().catch(()=>showLogin());}else showLogin();
-setInterval(()=>{if(token&&!$('dashboard-app').classList.contains('hidden'))loadDashboard();},30000);
+setInterval(()=>{if(token&&!document.hidden&&!$('dashboard-app').classList.contains('hidden'))loadDashboard();},120000);
+document.addEventListener('visibilitychange',()=>{if(token&&!document.hidden&&!$('dashboard-app').classList.contains('hidden'))loadDashboard();});

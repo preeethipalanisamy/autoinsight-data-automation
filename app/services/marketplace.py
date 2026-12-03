@@ -115,8 +115,13 @@ def cancel_order(db: Session, order: Order) -> Order:
 
 def make_simulated_order(db: Session, customer: Customer, rng: random.Random,
                          payment_failure_rate: float = 0.06,
-                         idempotency_key: str | None = None) -> Order:
-    active_products = db.scalars(select(Product).options(joinedload(Product.inventory)).where(Product.is_active.is_(True))).unique().all()
+                         idempotency_key: str | None = None,
+                         catalog: list[Product] | None = None) -> Order:
+    # Batch callers preload the small catalogue once and reuse it; avoid a full
+    # catalogue + inventory ORM query for every generated order.
+    active_products = catalog if catalog is not None else db.scalars(
+        select(Product).options(joinedload(Product.inventory)).where(Product.is_active.is_(True))
+    ).unique().all()
     in_stock = [p for p in active_products if p.inventory and p.inventory.quantity_available > 0]
     if not in_stock:
         raise RuntimeError("No products are currently in stock")

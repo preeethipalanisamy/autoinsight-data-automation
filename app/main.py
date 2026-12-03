@@ -2,11 +2,15 @@ from __future__ import annotations
 
 import random
 import uuid
+import logging
+import time
+import psutil
 from datetime import date, timedelta
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import create_engine, select, func
 from sqlalchemy.orm import Session, sessionmaker, joinedload
@@ -35,6 +39,7 @@ from app.services.scheduled_transactions import (config_payload as scheduled_con
 from app.services.seed import seed_database
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+logger = logging.getLogger("autoinsight.request")
 
 
 def _product_dict(p: Product) -> dict:
@@ -98,14 +103,31 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
             if scheduler:
                 scheduler.shutdown()
 
-    app = FastAPI(title="AutoInsight Market & Intelligence", version="0.1.0",
+    app = FastAPI(title="AutoInsight Market & Intelligence", version="0.2.0",
                   description="Synthetic e-commerce operations and historical marketplace analytics.",
                   lifespan=lifespan)
     app.state.database_engine = app_engine
+    # Compress larger JSON/HTML responses to reduce outbound transfer.
+    app.add_middleware(GZipMiddleware, minimum_size=500, compresslevel=6)
+    process_monitor = psutil.Process()
 
     @app.middleware("http")
     async def add_security_headers(request, call_next):
-        response = await call_next(request)
+        started = time.perf_counter()
+        try:
+            response = await call_next(request)
+            elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
+            try:
+                rss_mb = round(process_monitor.memory_info().rss / (1024 * 1024), 1)
+            except Exception:
+                rss_mb = None
+            logger.info("request_complete method=%s path=%s status=%s duration_ms=%s response_bytes=%s content_encoding=%s process_rss_mb=%s",
+                        request.method, request.url.path, response.status_code,
+                        response.headers.get("content-length", "streamed_or_unknown"),
+                        response.headers.get("content-encoding", "identity"), elapsed_ms, rss_mb)
+        except Exception:
+            logger.exception("request_failed method=%s path=%s", request.method, request.url.path)
+            raise
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -134,7 +156,7 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "service": "autoinsight", "version": "0.1.0"}
+        return {"status": "ok", "service": "autoinsight", "version": "0.2.0"}
 
     @app.get("/ready")
     def readiness(db: Session = Depends(get_db)):
@@ -231,19 +253,33 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
             raise HTTPException(status_code=404, detail="Order not found")
         return _order_dict(cancel_order(db, order))
 
+    @app.get("/api/analytics/dashboard")
+    def analytics_dashboard(source_id: str = Query("AUTOINSIGHT_HISTORICAL"),
+                            response: Response = None, db: Session = Depends(get_db)):
+        """Single compact public-dashboard payload with a short HTTP cache lifetime."""
+        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC", "OLIST_HISTORICAL"}:
+            raise HTTPException(status_code=422, detail="Unknown data source")
+        payload = overview(db)
+        payload["trends"] = trends(db, source_id)
+        payload["categories"] = category_performance(db, source_id)
+        if response is not None:
+            response.headers["Cache-Control"] = "public, max-age=45, stale-while-revalidate=30"
+            response.headers["Vary"] = "Accept-Encoding"
+        return payload
+
     @app.get("/api/analytics/overview")
     def analytics_overview(db: Session = Depends(get_db)):
         return overview(db)
 
     @app.get("/api/analytics/trends")
     def analytics_trends(source_id: str = "AUTOINSIGHT_SYNTHETIC", db: Session = Depends(get_db)):
-        if source_id not in {"AUTOINSIGHT_SYNTHETIC", "OLIST_HISTORICAL"}:
+        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC", "OLIST_HISTORICAL"}:
             raise HTTPException(status_code=422, detail="Unknown data source")
         return trends(db, source_id)
 
     @app.get("/api/analytics/categories")
     def analytics_categories(source_id: str = "AUTOINSIGHT_SYNTHETIC", db: Session = Depends(get_db)):
-        if source_id not in {"AUTOINSIGHT_SYNTHETIC", "OLIST_HISTORICAL"}:
+        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC", "OLIST_HISTORICAL"}:
             raise HTTPException(status_code=422, detail="Unknown data source")
         return category_performance(db, source_id)
 
@@ -353,6 +389,17 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
         data["simulator"] = runtime.status()
         return data
 
+    @app.get("/api/admin/dashboard")
+    def admin_dashboard_payload(source_id: str = Query("AUTOINSIGHT_HISTORICAL"),
+                                _: Customer = Depends(require_admin), db: Session = Depends(get_db)):
+        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC", "OLIST_HISTORICAL"}:
+            raise HTTPException(status_code=422, detail="Unknown data source")
+        result = overview(db)
+        result["trends"] = trends(db, source_id)
+        result["categories"] = category_performance(db, source_id)
+        result["operations"] = operations(db)
+        return result
+
     @app.get("/api/admin/simulator/status")
     def simulator_status(_: Customer = Depends(require_admin)):
         return runtime.status()
@@ -369,8 +416,12 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
     @app.post("/api/admin/simulator/batch")
     def simulator_batch(payload: SimulationBatchRequest, _: Customer = Depends(require_admin), db: Session = Depends(get_db)):
         rng = random.Random(payload.seed)
-        customer_ids = list(db.scalars(select(Customer.id).where(Customer.is_admin.is_(False), Customer.is_active.is_(True)).order_by(Customer.id).limit(5000)))
-        if not customer_ids: raise HTTPException(status_code=409, detail="No active customer accounts exist. Register a customer before generating transactions.")
+        customers = db.scalars(select(Customer).where(Customer.is_admin.is_(False), Customer.is_active.is_(True)).order_by(Customer.id).limit(500)).all()
+        if not customers: raise HTTPException(status_code=409, detail="No active customer profiles exist. Initialise the synthetic customer dataset first.")
+        # The product catalogue is small and stable; load it once per request,
+        # rather than once per generated transaction.
+        catalog = db.scalars(select(Product).options(joinedload(Product.inventory)).where(Product.is_active.is_(True))).unique().all()
+        if not catalog: raise HTTPException(status_code=409, detail="No active products are available.")
         from datetime import datetime, timezone
         from calendar import monthrange
         from app.models import Customer as CustomerModel, OrderStatusHistory, Payment, FulfillmentEvent
@@ -389,9 +440,9 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
         span_seconds = max(int((end_dt-start_dt).total_seconds()), 1)
         created = failed = cancelled = 0
         for offset in range(payload.count):
-            customer = db.get(CustomerModel, rng.choice(customer_ids))
+            customer = rng.choice(customers)
             try:
-                order = make_simulated_order(db, customer, rng, payload.payment_failure_rate)
+                order = make_simulated_order(db, customer, rng, payload.payment_failure_rate, catalog=catalog)
                 simulated_at = start_dt + timedelta(seconds=rng.randint(0, span_seconds))
                 order.created_at = simulated_at.replace(tzinfo=None)
                 order.updated_at = simulated_at.replace(tzinfo=None)

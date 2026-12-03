@@ -5,10 +5,10 @@ const fmtMoney = (value, currency) => new Intl.NumberFormat(currency === 'BRL' ?
   style: 'currency', currency, maximumFractionDigits: 2, minimumFractionDigits: 2
 }).format(Number(value || 0));
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let source = 'AUTOINSIGHT_SYNTHETIC';
+let source = 'AUTOINSIGHT_HISTORICAL';
 let refreshTimer = null;
 async function getJson(path) {
-  const response = await fetch(path, {headers:{'Accept':'application/json'}, cache:'no-store'});
+  const response = await fetch(path, {headers:{'Accept':'application/json'}});
   const body = await response.json().catch(() => ({detail:'Unexpected server response'}));
   if (!response.ok) throw new Error(body.detail || `Request failed (${response.status})`);
   return body;
@@ -39,11 +39,9 @@ function drawCategories(rows, currency) {
 async function loadPublicDashboard() {
   $('public-refresh-button').disabled = true;
   try {
-    const [overview, trend, categories] = await Promise.all([
-      getJson('/api/analytics/overview'),
-      getJson(`/api/analytics/trends?source_id=${encodeURIComponent(source)}`),
-      getJson(`/api/analytics/categories?source_id=${encodeURIComponent(source)}`)
-    ]);
+    const overview = await getJson(`/api/analytics/dashboard?source_id=${encodeURIComponent(source)}`);
+    const trend = overview.trends;
+    const categories = overview.categories;
     const stats = overview.sources.find(x => x.source_id === source) || {};
     const currency = stats.currency_code || (source === 'OLIST_HISTORICAL' ? 'BRL' : 'INR');
     $('public-kpi-grid').innerHTML =
@@ -53,9 +51,9 @@ async function loadPublicDashboard() {
       kpi('Unique customers', fmtNumber(stats.unique_customers), 'Distinct non-null customer keys');
     drawTrends(trend, currency);
     drawCategories(categories, currency);
-    $('public-source-description').textContent = source === 'OLIST_HISTORICAL'
+    $('public-source-description').textContent = source === 'AUTOINSIGHT_HISTORICAL' ? 'Pre-generated synthetic historical activity · INR · not live transactions.' : (source === 'OLIST_HISTORICAL'
       ? 'Historical anonymised Brazilian marketplace transactions · 2016–2018 · BRL.'
-      : 'Generated transactions from the fictional AutoInsight Market demonstration · INR.';
+      : 'Live simulated AutoInsight Market transactions · INR.');
     $('public-refresh-label').textContent = overview.last_successful_refresh
       ? `Latest successful pipeline refresh: ${new Date(overview.last_successful_refresh).toLocaleString()}`
       : 'No successful pipeline refresh has been recorded yet.';
@@ -72,3 +70,4 @@ async function loadPublicDashboard() {
 $('public-source-select').addEventListener('change', event => { source = event.target.value; loadPublicDashboard(); });
 $('public-refresh-button').addEventListener('click', loadPublicDashboard);
 loadPublicDashboard();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadPublicDashboard(); });

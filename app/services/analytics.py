@@ -1,6 +1,7 @@
 from __future__ import annotations
 from collections import defaultdict
-from sqlalchemy import select, func, and_, case
+from sqlalchemy import select, func, and_, case, cast, Float, true
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 from app.models import (AnalyticsOrderFact, DataQualityIssue, Inventory, Order,
                         PipelineRun, Product, RawSourceRecord)
@@ -10,7 +11,7 @@ from app.services.monitoring import evaluate_monitoring_alerts
 def overview(db: Session) -> dict:
     result = []
     excluded = ("cancelled", "canceled", "payment_failed")
-    for source in ("AUTOINSIGHT_SYNTHETIC", "OLIST_HISTORICAL"):
+    for source in ("AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC", "OLIST_HISTORICAL"):
         row = db.execute(select(
             func.count(AnalyticsOrderFact.id),
             func.sum(case((AnalyticsOrderFact.order_status.not_in(excluded), 1), else_=0)),
@@ -30,7 +31,7 @@ def overview(db: Session) -> dict:
     latest = db.scalar(select(PipelineRun).where(PipelineRun.status == "success").order_by(PipelineRun.finished_at.desc()).limit(1))
     return {"sources": result, "operational_order_count": operational_orders, "active_sku_count": active_skus,
         "low_stock_sku_count": low_stock, "last_successful_refresh": latest.finished_at.isoformat() if latest and latest.finished_at else None,
-        "data_note": "Olist is historical (2016–2018); AutoInsight Market records are synthetic simulations."}
+        "data_note": "AutoInsight historical records are synthetic simulations; marketplace records are live simulated activity. Olist is retained only as a legacy archive and is not part of the active V17 workflow."}
 
 
 def trends(db: Session, source_id: str = "AUTOINSIGHT_SYNTHETIC") -> dict:
@@ -46,11 +47,44 @@ def trends(db: Session, source_id: str = "AUTOINSIGHT_SYNTHETIC") -> dict:
 
 
 def category_performance(db: Session, source_id: str = "AUTOINSIGHT_SYNTHETIC") -> list[dict]:
-    # JSON category allocations are processed in bounded batches to avoid ORM-loading the full fact table.
+    """Aggregate category allocations inside PostgreSQL instead of transferring every fact row."""
+    eligible = (AnalyticsOrderFact.source_id == source_id,
+                AnalyticsOrderFact.order_status.not_in(("cancelled", "canceled", "payment_failed")))
+    dialect = db.bind.dialect.name if db.bind is not None else ""
+    if dialect == "postgresql":
+        allocations = func.jsonb_each_text(cast(AnalyticsOrderFact.category_breakdown, JSONB)).table_valued(
+            "key", "value").alias("category_allocations")
+    elif dialect == "sqlite":
+        allocations = func.json_each(AnalyticsOrderFact.category_breakdown).table_valued(
+            "key", "value").alias("category_allocations")
+    else:
+        allocations = None
+
+    if allocations is not None:
+        rows = db.execute(select(
+            allocations.c.key,
+            func.count(AnalyticsOrderFact.id),
+            func.coalesce(func.sum(cast(allocations.c.value, Float)), 0),
+        ).select_from(AnalyticsOrderFact).join(allocations, true()).where(*eligible)
+         .group_by(allocations.c.key).order_by(func.sum(cast(allocations.c.value, Float)).desc()).limit(12)).all()
+        result = [{"category": str(row[0]), "orders": int(row[1] or 0),
+                   "order_value": round(float(row[2] or 0), 2)} for row in rows]
+        # Legacy facts without a category allocation remain visible under their summary label.
+        fallback = db.execute(select(
+            func.coalesce(AnalyticsOrderFact.category_summary, "Unclassified"),
+            func.count(AnalyticsOrderFact.id),
+            func.coalesce(func.sum(AnalyticsOrderFact.order_value), 0),
+        ).where(*eligible, AnalyticsOrderFact.category_breakdown.is_(None))
+         .group_by(AnalyticsOrderFact.category_summary)).all()
+        result.extend({"category": str(row[0]), "orders": int(row[1] or 0),
+                       "order_value": round(float(row[2] or 0), 2)} for row in fallback)
+        result.sort(key=lambda item: item["order_value"], reverse=True)
+        return result[:12]
+
+    # Portable fallback for unsupported SQL dialects; stream only the required columns.
     totals: dict[str, dict] = defaultdict(lambda: {"orders": 0, "order_value": 0.0})
-    query = select(AnalyticsOrderFact.category_breakdown, AnalyticsOrderFact.category_summary, AnalyticsOrderFact.order_value).where(
-        AnalyticsOrderFact.source_id == source_id,
-        AnalyticsOrderFact.order_status.not_in(("cancelled", "canceled", "payment_failed")))
+    query = select(AnalyticsOrderFact.category_breakdown, AnalyticsOrderFact.category_summary,
+                   AnalyticsOrderFact.order_value).where(*eligible)
     for breakdown, summary, value in db.execute(query.execution_options(yield_per=500)):
         if breakdown:
             for category, amount in breakdown.items():
@@ -61,7 +95,7 @@ def category_performance(db: Session, source_id: str = "AUTOINSIGHT_SYNTHETIC") 
             totals[name]["orders"] += 1
             totals[name]["order_value"] += float(value or 0)
     return [{"category": name, "orders": v["orders"], "order_value": round(v["order_value"], 2)}
-        for name, v in sorted(totals.items(), key=lambda x: x[1]["order_value"], reverse=True)[:12]]
+            for name, v in sorted(totals.items(), key=lambda x: x[1]["order_value"], reverse=True)[:12]]
 
 def operations(db: Session) -> dict:
     issues = db.scalars(select(DataQualityIssue).order_by(DataQualityIssue.created_at.desc()).limit(20)).all()

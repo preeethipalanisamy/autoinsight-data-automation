@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import random
 import uuid
+import secrets
 from faker import Faker
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -84,6 +85,17 @@ def seed_database(db: Session) -> None:
                             email=f"demo.customer{i+1}@autoinsight.local",
                             password_hash=hash_password("CustomerDemo!2026"),
                             city=fake.city(), state=fake.state()))
+    # Production-safe synthetic customer profiles are data identities for the
+    # simulator, not shared demo-login accounts. Their random credentials are
+    # never exposed; real customers can still register and sign in normally.
+    if db.scalar(select(Customer.id).where(Customer.customer_code.like("CUS-SYN-%")).limit(1)) is None:
+        unusable_password_hash = hash_password(secrets.token_urlsafe(48))
+        for i in range(24):
+            db.add(Customer(customer_code=f"CUS-SYN-{i+1:04d}",
+                            full_name=fake.name(),
+                            email=f"synthetic.customer{i+1}@autoinsight.local",
+                            password_hash=unusable_password_hash,
+                            city=fake.city(), state=fake.state(), is_active=True))
     admin = db.scalar(select(Customer).where(Customer.email == "admin@autoinsight.local"))
     if admin is None:
         db.add(Customer(customer_code="CUS-ADMIN", full_name="AutoInsight Administrator",

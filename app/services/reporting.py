@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models import AnalyticsOrderFact, DataQualityIssue, PipelineRun
 
-SUPPORTED_SOURCES = {"AUTOINSIGHT_SYNTHETIC": "INR", "OLIST_HISTORICAL": "BRL"}
+SUPPORTED_SOURCES = {"AUTOINSIGHT_HISTORICAL": "INR", "AUTOINSIGHT_SYNTHETIC": "INR", "OLIST_HISTORICAL": "BRL"}
 EXCLUDED_STATUSES = {"cancelled", "canceled", "payment_failed"}
 
 

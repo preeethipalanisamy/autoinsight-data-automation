@@ -7,7 +7,7 @@
     <section id="dashboard-app" class="hidden">
       <div class="dashboard-welcome"><div><div class="section-kicker">CONTROL ROOM · SYNTHETIC MARKETPLACE</div><h1>Business at a <em>glance.</em></h1><p id="refresh-label">Waiting for the first pipeline refresh.</p></div><div class="dashboard-actions"><button class="secondary-button" id="refresh-button">↻ Refresh view</button><button class="text-button" id="logout-button">Sign out</button></div></div>
       <div class="source-banner"><span class="source-dot"></span><span><b>Two distinct sources</b> · Historical Olist data and synthetic AutoInsight Market activity are reported separately.</span></div>
-      <div class="source-selector"><label>Analytics source</label><select id="source-select"><option value="AUTOINSIGHT_SYNTHETIC">AutoInsight Market · Synthetic</option><option value="OLIST_HISTORICAL">Olist · Historical public dataset</option></select><span id="source-description">Generated demo transactions from the fictional marketplace.</span></div>
+      <div class="source-selector"><label>Analytics source</label><select id="source-select"><option value="AUTOINSIGHT_HISTORICAL">AutoInsight · Historical simulation (INR)</option><option value="AUTOINSIGHT_SYNTHETIC">AutoInsight Market · Live synthetic activity (INR)</option><option value="OLIST_HISTORICAL" disabled>Olist · Retired legacy source</option></select><span id="source-description">Generated demo transactions from the fictional marketplace.</span></div>
       <div class="kpi-grid" id="kpi-grid"><div class="kpi-card loading-kpi">Loading business metrics…</div></div>
       <div class="dashboard-grid">
         <section class="panel panel-wide"><div class="panel-heading"><div><div class="section-kicker">PERFORMANCE OVER TIME</div><h2>Order value & volume</h2></div><span class="panel-tag">MONTHLY</span></div><div id="trend-chart" class="chart-area"></div></section>
@@ -32,7 +32,6 @@
         </nav>
         <div id="management-content" class="management-content"><p class="muted">Loading administrative records…</p></div>
       </section>
-      <section class="panel historical-panel"><div class="panel-heading"><div><div class="section-kicker">HISTORICAL DATA CONNECTOR</div><h2>Olist source archive & ingestion</h2><p class="panel-subtitle">Hosted imports run from a trusted local machine directly into Neon; Render's filesystem is ephemeral.</p></div><button class="secondary-button" id="olist-ingest-button">Local-only CSV ingest</button></div><p id="olist-message" class="form-message"></p><div class="dataset-note">Olist is historical Brazilian marketplace activity (2016–2018), not live data. Use <code>scripts/acquire_profile_ingest_olist.py</code> with local Kaggle CLI credentials and a Neon PostgreSQL URL. All nine original CSVs are archived as gzip blobs in PostgreSQL; order-grain analytical facts remain queryable.</div><div id="olist-archive-status" class="dataset-note">Checking persistent Olist source archive…</div></section>
     </section>
   </main>
   <div class="toast" id="toast"></div><script src="/static/dashboard.js" defer></script>

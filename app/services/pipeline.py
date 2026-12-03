@@ -57,7 +57,9 @@ def run_incremental_pipeline(db: Session) -> dict:
                 Order.updated_at > cursor_timestamp,
                 and_(Order.updated_at == cursor_timestamp, Order.id > cursor_id),
             ))
-        orders = db.scalars(query).unique().all()
+        # Bound each invocation. The composite watermark resumes the next page
+        # on the following run instead of materialising an unbounded backlog.
+        orders = db.scalars(query.limit(100)).unique().all()
         max_cursor = last_cursor
         loaded = updated = rejected = duplicates = 0
         for order in orders:
@@ -130,7 +132,8 @@ def run_incremental_pipeline(db: Session) -> dict:
         run.records_rejected = rejected
         run.duplicates_skipped = duplicates
         run.status = "success"
-        run.message = "Incremental extraction and analytics upsert completed"
+        run.message = ("Incremental extraction and analytics upsert completed"
+                       + ("; additional records remain for the next bounded run" if len(orders) == 100 else ""))
         db.commit()
     except Exception as exc:
         db.rollback()
