@@ -54,7 +54,9 @@ class ProductCreate(BaseModel):
 
 
 class SimulationBatchRequest(BaseModel):
-    count: int = Field(default=100, ge=1, le=5000)
+    count: int = Field(default=50, ge=1, le=250)
+    period: str = Field(default="daily", pattern="^(daily|weekly|monthly)$")
+    period_start: str | None = Field(default=None, pattern="^\\d{4}-\\d{2}-\\d{2}$")
     payment_failure_rate: float = Field(default=0.06, ge=0, le=1)
     cancellation_rate: float = Field(default=0.04, ge=0, le=1)
     seed: int | None = None
@@ -72,7 +74,7 @@ class InventoryUpdate(BaseModel):
 
 class ScenarioRequest(BaseModel):
     scenario: str = Field(pattern="^(demand_spike|payment_failure_spike|cancellation_spike|stock_depletion|duplicate_input|missing_data|invalid_data|delayed_processing)$")
-    volume: int = Field(default=25, ge=1, le=1000)
+    volume: int = Field(default=25, ge=1, le=250)
     seed: int | None = None
 
 

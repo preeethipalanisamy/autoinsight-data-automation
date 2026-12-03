@@ -1,8 +1,8 @@
-# V15 Release Readiness and Handover Report
+# V15 Release Readiness and Handover Report (superseded by V16)
 
 ## 1. Release intent
 
-V15 continues from V14. It separates public analytics from administrator operations, adds externally scheduled synthetic transaction execution, strengthens Olist source persistence, adds live-browser test tooling and updates deployment/operational documentation.
+V15 was the baseline release. Its recurring synthetic transaction workflow has been retired in V16. See `35_v16_architecture_implementation_and_verification.md` for the current operating model and verification status.
 
 ## 2. Implemented in source
 
@@ -64,3 +64,8 @@ Never share Neon credentials, Kaggle tokens, QStash API tokens or signing keys i
 ## 6. Release decision
 
 **V15 is an implementation and local-verification release candidate, not a final deployed handover.** It is suitable for owner-side deployment and integration testing. Final handover remains blocked on live external account setup, real Olist import and public deployment/browser acceptance.
+
+
+## 7. Supersession notice
+
+V16 removes recurring synthetic transaction generation and replaces it with administrator-triggered bounded batches. Do not follow the QStash setup/sync steps above for synthetic transactions. V16 keeps historical scheduler tables for compatibility but the old transaction endpoint now returns HTTP 410.

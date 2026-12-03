@@ -148,7 +148,7 @@ def test_readiness_endpoint_checks_database(client):
     assert response.json()["database"] == "reachable"
 
 
-def test_hosted_simulator_start_is_rejected_when_in_process_mode_disabled(client, admin_token, monkeypatch):
+def test_continuous_simulator_start_is_retired(client, admin_token, monkeypatch):
     import app.main as main_module
     from dataclasses import replace
     monkeypatch.setattr(main_module, "settings", replace(main_module.settings, enable_in_process_simulator=False))
@@ -157,8 +157,8 @@ def test_hosted_simulator_start_is_rejected_when_in_process_mode_disabled(client
         headers={"Authorization": f"Bearer {admin_token}"},
         json={"interval_seconds": 10, "orders_per_tick": 1},
     )
-    assert response.status_code == 409
-    assert "disabled" in response.json()["detail"].lower()
+    assert response.status_code == 410
+    assert "retired" in response.json()["detail"].lower()
 
 
 

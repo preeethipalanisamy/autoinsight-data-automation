@@ -344,28 +344,8 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
                  "message": row.message} for row in rows]
 
     @app.post("/api/scheduler/transactions")
-    async def external_scheduled_transactions(request: Request,
-                                               upstash_signature: str | None = Header(default=None, alias="Upstash-Signature"),
-                                               db: Session = Depends(get_db)):
-        current_key = settings.qstash_current_signing_key
-        next_key = settings.qstash_next_signing_key
-        if not current_key or not next_key:
-            raise HTTPException(status_code=503, detail="QStash signing keys are not configured.")
-        raw_body = await request.body()
-        expected_url = settings.qstash_destination_url or str(request.url)
-        if not verify_qstash_signature(upstash_signature, raw_body, expected_url,
-                                       current_key, next_key):
-            raise HTTPException(status_code=401, detail="Invalid QStash request signature.")
-        try:
-            result = run_scheduled_transactions(db)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        if result.get("status") in {"failed", "already_running"}:
-            # Non-2xx asks QStash to retry. An in-progress run must not be
-            # acknowledged as successful: a retry after the stale threshold
-            # can recover it if the original Render process was terminated.
-            raise HTTPException(status_code=503, detail="Scheduled transaction run is incomplete or still in progress; QStash should retry delivery.")
-        return result
+    async def external_scheduled_transactions():
+        raise HTTPException(status_code=410, detail="Recurring synthetic transaction schedules have been retired. Trigger a bounded batch manually from the administrator console.")
 
     @app.get("/api/admin/operations")
     def admin_operations(_: Customer = Depends(require_admin), db: Session = Depends(get_db)):
@@ -379,35 +359,69 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
 
     @app.post("/api/admin/simulator/start")
     def simulator_start(payload: SimulationConfigRequest, _: Customer = Depends(require_admin)):
-        if not settings.enable_in_process_simulator:
-            raise HTTPException(status_code=409, detail="Continuous in-process simulation is disabled in this hosted deployment. Use bounded batch or scenario execution; those persist transactions immediately.")
-        runtime.start(payload.interval_seconds, payload.orders_per_tick)
-        return runtime.status()
+        raise HTTPException(status_code=410, detail="Continuous synthetic transaction generation has been retired. Use the administrator-triggered daily, weekly or monthly batch control.")
 
     @app.post("/api/admin/simulator/stop")
     def simulator_stop(_: Customer = Depends(require_admin)):
         runtime.stop()
-        return runtime.status()
+        return {"running": False, "message": "Continuous simulation is retired."}
 
     @app.post("/api/admin/simulator/batch")
     def simulator_batch(payload: SimulationBatchRequest, _: Customer = Depends(require_admin), db: Session = Depends(get_db)):
         rng = random.Random(payload.seed)
-        customers = db.scalars(select(Customer).where(Customer.is_admin.is_(False), Customer.is_active.is_(True))).all()
-        if not customers: raise HTTPException(status_code=409, detail="No active customers exist")
-        created, failed, cancelled = 0, 0, 0
-        for _ in range(payload.count):
+        customer_ids = list(db.scalars(select(Customer.id).where(Customer.is_admin.is_(False), Customer.is_active.is_(True)).order_by(Customer.id).limit(5000)))
+        if not customer_ids: raise HTTPException(status_code=409, detail="No active customer accounts exist. Register a customer before generating transactions.")
+        from datetime import datetime, timezone
+        from calendar import monthrange
+        from app.models import Customer as CustomerModel, OrderStatusHistory, Payment, FulfillmentEvent
+        from sqlalchemy import update
+        try:
+            anchor = date.fromisoformat(payload.period_start) if payload.period_start else date.today()
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="period_start must be a valid YYYY-MM-DD date") from exc
+        if payload.period == "daily": start_day, end_day = anchor, anchor
+        elif payload.period == "weekly":
+            start_day = anchor - timedelta(days=anchor.weekday()); end_day = start_day + timedelta(days=6)
+        else:
+            start_day = anchor.replace(day=1); end_day = anchor.replace(day=monthrange(anchor.year, anchor.month)[1])
+        start_dt = datetime.combine(start_day, datetime.min.time(), tzinfo=timezone.utc)
+        end_dt = datetime.combine(end_day, datetime.max.time(), tzinfo=timezone.utc)
+        span_seconds = max(int((end_dt-start_dt).total_seconds()), 1)
+        created = failed = cancelled = 0
+        for offset in range(payload.count):
+            customer = db.get(CustomerModel, rng.choice(customer_ids))
             try:
-                order = make_simulated_order(db, rng.choice(customers), rng, payload.payment_failure_rate)
+                order = make_simulated_order(db, customer, rng, payload.payment_failure_rate)
+                simulated_at = start_dt + timedelta(seconds=rng.randint(0, span_seconds))
+                order.created_at = simulated_at.replace(tzinfo=None)
+                order.updated_at = simulated_at.replace(tzinfo=None)
+                for event in db.scalars(select(OrderStatusHistory).where(OrderStatusHistory.order_id == order.id)).all():
+                    event.occurred_at = simulated_at.replace(tzinfo=None)
+                for payment in db.scalars(select(Payment).where(Payment.order_id == order.id)).all():
+                    payment.created_at = simulated_at.replace(tzinfo=None)
+                for fulfillment in db.scalars(select(FulfillmentEvent).where(FulfillmentEvent.order_id == order.id)).all():
+                    fulfillment.occurred_at = simulated_at.replace(tzinfo=None)
+                db.commit()
                 created += 1
                 if order.status == "payment_failed": failed += 1
                 elif rng.random() < payload.cancellation_rate:
-                    cancel_order(db, order); cancelled += 1
-            except RuntimeError as exc:
-                db.rollback()
-                break
+                    cancel_order(db, order)
+                    order.updated_at = simulated_at.replace(tzinfo=None)
+                    cancellation_event = db.scalar(select(OrderStatusHistory).where(
+                        OrderStatusHistory.order_id == order.id,
+                        OrderStatusHistory.to_status == "cancelled").order_by(OrderStatusHistory.id.desc()).limit(1))
+                    if cancellation_event:
+                        cancellation_event.occurred_at = simulated_at.replace(tzinfo=None)
+                    db.commit()
+                    cancelled += 1
+            except RuntimeError:
+                db.rollback(); break
+            if (offset + 1) % 25 == 0:
+                db.flush()
         return {"requested": payload.count, "created": created, "payment_failed": failed,
-                "cancelled": cancelled, "source_id": "AUTOINSIGHT_SYNTHETIC",
-                "note": "All generated outcomes are synthetic simulations."}
+                "cancelled": cancelled, "period": payload.period, "period_start": start_day.isoformat(),
+                "period_end": end_day.isoformat(), "source_id": "AUTOINSIGHT_SYNTHETIC",
+                "note": "Administrator-triggered synthetic batch. Simulated timestamps are assigned within the selected period; no recurring generator runs."}
 
     @app.post("/api/admin/simulator/scenario")
     def run_scenario(payload: ScenarioRequest, _: Customer = Depends(require_admin), db: Session = Depends(get_db)):
