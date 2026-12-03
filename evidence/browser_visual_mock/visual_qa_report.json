@@ -1,0 +1,28 @@
+{
+  "release": "AutoInsight V15",
+  "test_type": "Chromium frontend visual/responsive test with mocked API responses",
+  "api_data": "Representative fixtures only; not production or real Olist findings",
+  "browser": "Chromium headless via Playwright",
+  "desktop_viewport": "1365x900",
+  "mobile_viewport": "390x844",
+  "routes_rendered": ["/", "/dashboard", "/admin"],
+  "checks": {
+    "marketplace_products_rendered": true,
+    "public_dashboard_has_source_selector": true,
+    "public_dashboard_has_no_admin_login_form": true,
+    "admin_login_and_workspace_rendered": true,
+    "scheduled_transaction_configuration_panel_rendered": true,
+    "admin_management_panel_rendered": true,
+    "desktop_screenshots_captured": true,
+    "mobile_screenshots_captured": true,
+    "javascript_page_errors": 0,
+    "console_errors": 0,
+    "horizontal_overflow": false
+  },
+  "mobile_width_measurements": {
+    "marketplace": {"viewport": 390, "document_scroll_width": 390},
+    "public_dashboard": {"viewport": 390, "document_scroll_width": 390},
+    "admin": {"viewport": 390, "document_scroll_width": 390}
+  },
+  "limitation": "This environment blocked Chromium navigation to the local running HTTP server. These screenshots validate browser rendering with stubbed API responses only. Use scripts/browser_live_smoke.py for live Render/Neon acceptance after deployment."
+}

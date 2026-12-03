@@ -1,0 +1,111 @@
+{
+  "release": "AutoInsight V15",
+  "total_collected": 79,
+  "modules": 16,
+  "execution": "three bounded pytest batches after final code changes",
+  "batch_counts": [
+    37,
+    23,
+    19
+  ],
+  "all_tests_passed": true,
+  "single_process_attempt": "Timed out within the environment execution window; all modules passed in isolated batches.",
+  "module_results": [
+    {
+      "module": "test_analytics_consistency.py",
+      "collected": 3,
+      "passed": 3,
+      "status": "passed"
+    },
+    {
+      "module": "test_api_integration.py",
+      "collected": 6,
+      "passed": 6,
+      "status": "passed"
+    },
+    {
+      "module": "test_business_reporting.py",
+      "collected": 3,
+      "passed": 3,
+      "status": "passed"
+    },
+    {
+      "module": "test_database_config.py",
+      "collected": 3,
+      "passed": 3,
+      "status": "passed"
+    },
+    {
+      "module": "test_deployment_preflight.py",
+      "collected": 2,
+      "passed": 2,
+      "status": "passed"
+    },
+    {
+      "module": "test_frontend_safety.py",
+      "collected": 6,
+      "passed": 6,
+      "status": "passed"
+    },
+    {
+      "module": "test_marketplace.py",
+      "collected": 14,
+      "passed": 14,
+      "status": "passed"
+    },
+    {
+      "module": "test_migration_safety.py",
+      "collected": 5,
+      "passed": 5,
+      "status": "passed"
+    },
+    {
+      "module": "test_monitoring.py",
+      "collected": 4,
+      "passed": 4,
+      "status": "passed"
+    },
+    {
+      "module": "test_olist_ingestion.py",
+      "collected": 2,
+      "passed": 2,
+      "status": "passed"
+    },
+    {
+      "module": "test_olist_profiler.py",
+      "collected": 3,
+      "passed": 3,
+      "status": "passed"
+    },
+    {
+      "module": "test_pipeline.py",
+      "collected": 9,
+      "passed": 9,
+      "status": "passed"
+    },
+    {
+      "module": "test_public_admin_split.py",
+      "collected": 4,
+      "passed": 4,
+      "status": "passed"
+    },
+    {
+      "module": "test_qstash_schedule_sync.py",
+      "collected": 2,
+      "passed": 2,
+      "status": "passed"
+    },
+    {
+      "module": "test_scheduled_transactions.py",
+      "collected": 7,
+      "passed": 7,
+      "status": "passed"
+    },
+    {
+      "module": "test_security_hardening.py",
+      "collected": 6,
+      "passed": 6,
+      "status": "passed"
+    }
+  ]
+}
