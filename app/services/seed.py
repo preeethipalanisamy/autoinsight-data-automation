@@ -1,0 +1,92 @@
+from __future__ import annotations
+
+import random
+import uuid
+from faker import Faker
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from app.core.config import settings
+from app.core.security import hash_password
+from app.models import Category, Customer, Inventory, Product, Seller
+
+fake = Faker("en_IN")
+
+CATEGORY_DATA = [
+    ("electronics", "Electronics", "Devices and accessories for everyday work and life", "monitor"),
+    ("fashion", "Fashion", "Wardrobe essentials and contemporary style", "shirt"),
+    ("home-kitchen", "Home & Kitchen", "Thoughtful upgrades for comfortable homes", "lamp"),
+    ("beauty", "Beauty & Personal Care", "Everyday personal care and wellness essentials", "sparkles"),
+    ("sports", "Sports & Fitness", "Equipment for movement, training and recovery", "dumbbell"),
+    ("books", "Books", "Ideas, stories and practical knowledge", "book"),
+]
+PRODUCTS = [
+    ("Nova Wireless Headphones", 2499, "electronics", "headphones", "Balanced sound, soft ear cushions and long listening comfort."),
+    ("Pulse Smartwatch", 3999, "electronics", "watch", "A clean everyday watch with activity and notification features."),
+    ("Arc Bluetooth Speaker", 1799, "electronics", "speaker", "Compact wireless audio for desks and weekend trips."),
+    ("Orbit USB-C Hub", 1299, "electronics", "hub", "A practical multi-port hub for modern laptops."),
+    ("Lumen Desk Lamp", 1499, "home-kitchen", "lamp", "Adjustable task lighting for focused work."),
+    ("BrewMate Coffee Press", 999, "home-kitchen", "coffee", "A simple press for a fresh cup at home."),
+    ("Terra Cookware Set", 4299, "home-kitchen", "pan", "Durable cookware for everyday meal preparation."),
+    ("Cloud Cotton Bedsheet", 1599, "home-kitchen", "bed", "Soft cotton bedding in a versatile neutral finish."),
+    ("Everyday Canvas Tote", 699, "fashion", "bag", "A reusable carryall for daily essentials."),
+    ("Classic Denim Jacket", 2299, "fashion", "jacket", "A versatile layer designed for repeat wear."),
+    ("Move Running Shoes", 2899, "fashion", "shoe", "Lightweight cushioning for daily movement."),
+    ("Studio Water Bottle", 499, "sports", "bottle", "Reusable bottle for workouts and commutes."),
+    ("Core Yoga Mat", 1199, "sports", "mat", "A grippy mat for home practice and mobility."),
+    ("Flex Resistance Bands", 599, "sports", "bands", "Three resistance levels for flexible strength routines."),
+    ("Daily Hydration Serum", 899, "beauty", "serum", "A lightweight synthetic-demo skincare product."),
+    ("Calm Hand Cream", 299, "beauty", "cream", "A compact personal-care essential."),
+    ("The Practical Analyst", 549, "books", "book", "A fictional guide to asking useful business questions."),
+    ("Small Ideas, Big Systems", 699, "books", "book", "A fictional collection of systems-thinking essays."),
+]
+
+
+def seed_database(db: Session) -> None:
+    if db.scalar(select(Category.id).limit(1)) is None:
+        categories = [Category(slug=s, name=n, description=d) for s, n, d, _ in CATEGORY_DATA]
+        db.add_all(categories)
+        db.flush()
+    categories = {c.slug: c for c in db.scalars(select(Category)).all()}
+
+    if db.scalar(select(Seller.id).limit(1)) is None:
+        seller_names = ["Northstar Retail Co.", "Everyday Goods Studio", "Urban Nest Sellers", "Brightline Commerce", "Field & Form Market", "Paperplane Books", "Motion Supply House", "Wellbeing Collective"]
+        cities = [("Bengaluru", "Karnataka"), ("Chennai", "Tamil Nadu"), ("Pune", "Maharashtra"), ("Hyderabad", "Telangana"), ("Kochi", "Kerala"), ("Jaipur", "Rajasthan"), ("Delhi", "Delhi"), ("Coimbatore", "Tamil Nadu")]
+        db.add_all([Seller(seller_code=f"SEL-{i+1:04d}", seller_name=n, city=cities[i][0], state=cities[i][1]) for i, n in enumerate(seller_names)])
+        db.flush()
+    sellers = db.scalars(select(Seller).order_by(Seller.id)).all()
+
+    if db.scalar(select(Product.id).limit(1)) is None:
+        for i, (name, price, slug, image, desc) in enumerate(PRODUCTS):
+            seller = sellers[i % len(sellers)]
+            product = Product(sku=f"AUTO-{i+1:04d}", name=name, description=desc,
+                              price=price, image_key=image, category_id=categories[slug].id,
+                              seller_id=seller.id)
+            db.add(product)
+            db.flush()
+            db.add(Inventory(product_id=product.id, quantity_available=35 + (i * 7) % 90,
+                             reorder_level=8 + i % 8))
+        # Expand the assortment without pretending the fictional catalogue is external data.
+        for i in range(19, 61):
+            source = PRODUCTS[(i - 19) % len(PRODUCTS)]
+            name, price, slug, image, desc = source
+            product = Product(sku=f"AUTO-{i:04d}", name=f"{name} — Edition {i-18}",
+                              description=desc, price=round(price * (0.85 + (i % 6) * 0.07), 2),
+                              image_key=image, category_id=categories[slug].id,
+                              seller_id=sellers[i % len(sellers)].id)
+            db.add(product)
+            db.flush()
+            db.add(Inventory(product_id=product.id, quantity_available=20 + (i * 11) % 100,
+                             reorder_level=10))
+
+    if settings.seed_demo_customers and db.scalar(select(Customer.id).limit(1)) is None:
+        for i in range(24):
+            db.add(Customer(customer_code=f"CUS-{i+1:05d}", full_name=fake.name(),
+                            email=f"demo.customer{i+1}@autoinsight.local",
+                            password_hash=hash_password("CustomerDemo!2026"),
+                            city=fake.city(), state=fake.state()))
+    admin = db.scalar(select(Customer).where(Customer.email == "admin@autoinsight.local"))
+    if admin is None:
+        db.add(Customer(customer_code="CUS-ADMIN", full_name="AutoInsight Administrator",
+                        email="admin@autoinsight.local", password_hash=hash_password(settings.admin_password),
+                        city="Bengaluru", state="Karnataka", is_admin=True))
+    db.commit()

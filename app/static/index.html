@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="AutoInsight Market — a fictional multi-category marketplace powering a business intelligence demonstration.">
+  <title>AutoInsight Market — Everyday, considered.</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="announcement">A thoughtfully simulated marketplace · Every transaction is synthetic</div>
+  <header class="site-header">
+    <a class="brand" href="/"><span class="brand-mark">a.</span><span>autoinsight<span class="brand-light">market</span></span></a>
+    <nav class="main-nav"><a href="#shop">Shop</a><a href="#categories">Categories</a><a href="#story">Our approach</a></nav>
+    <div class="header-actions">
+      <button class="icon-button" id="account-button" aria-label="Account">♙ <span id="account-label">Sign in</span></button>
+      <button class="cart-button" id="cart-button">Bag <span class="cart-count" id="cart-count">0</span></button>
+    </div>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-line"></span> GOOD THINGS, FOUND HERE</div>
+        <h1>Everyday finds.<br><em>Better considered.</em></h1>
+        <p>Explore a curated mix of useful things for work, home and everywhere in between.</p>
+        <a class="primary-link" href="#shop">Explore the collection <span>↗</span></a>
+        <div class="hero-proof"><span>✳</span> A fictional marketplace built for real analytics workflows</div>
+      </div>
+      <div class="hero-art" aria-label="Illustration of curated marketplace products">
+        <div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div>
+        <div class="hero-note note-top">THE EVERYDAY EDIT <b>NO. 01</b></div>
+        <div class="hero-product product-a">◖<span>sound</span></div>
+        <div class="hero-product product-b">▱<span>home</span></div>
+        <div class="hero-product product-c">◉<span>daily</span></div>
+        <div class="hero-sticker">GOOD<br>CHOICES<br><small>LIVE HERE</small></div>
+        <div class="hero-note note-bottom">THOUGHTFULLY PICKED · ALWAYS</div>
+      </div>
+    </section>
+    <section class="category-strip" id="categories">
+      <div class="section-kicker">BROWSE BY INTEREST</div>
+      <div class="category-pills" id="category-list"><span class="muted">Loading categories…</span></div>
+    </section>
+    <section class="shop-section" id="shop">
+      <div class="section-head">
+        <div><div class="section-kicker">THE COLLECTION</div><h2>Useful things, <em>lovely details.</em></h2></div>
+        <div class="shop-controls"><input id="search-input" type="search" placeholder="Search the collection" aria-label="Search products"><select id="sort-select" aria-label="Sort products"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name</option></select></div>
+      </div>
+      <div class="active-filter-row"><span id="active-filter">All products</span><button id="clear-filter" class="text-button">Clear filter ×</button></div>
+      <div class="product-grid" id="product-grid"><div class="loading-state">Finding the good stuff…</div></div>
+    </section>
+    <section class="story-section" id="story">
+      <div class="story-mark">a.</div><div><div class="section-kicker">A LITTLE CONTEXT</div><h2>Built for shopping.<br><em>Connected to insight.</em></h2><p>AutoInsight Market is a fictional marketplace that creates persistent, synthetic transactions. Orders, payments and stock movements feed a separate analytics pipeline, so the business story and the numbers stay connected.</p></div>
+      <div class="story-foot"><span>NO REAL PAYMENTS</span><span>NO REAL CUSTOMER DATA</span><span>JUST A WORKING SYSTEM</span></div>
+    </section>
+  </main>
+  <footer class="site-footer"><a class="brand" href="/"><span class="brand-mark">a.</span><span>autoinsight<span class="brand-light">market</span></span></a><span>© AutoInsight Market · Synthetic demonstration environment</span><a href="/dashboard">Public analytics ↗</a></footer>
+
+  <div class="overlay" id="overlay"></div>
+  <aside class="drawer" id="cart-drawer" aria-label="Shopping bag"><div class="drawer-head"><div><div class="section-kicker">YOUR SELECTION</div><h3>Your bag</h3></div><button class="close-button" data-close>×</button></div><div id="cart-lines" class="cart-lines"><p class="muted">Your bag is empty.</p></div><div class="drawer-bottom"><div class="total-line"><span>Subtotal</span><strong id="cart-total">₹0</strong></div><p class="small-note">Shipping and taxes are not modelled in this simulation.</p><button id="checkout-button" class="primary-button full-width">Continue to checkout</button></div></aside>
+  <section class="modal" id="auth-modal" aria-label="Sign in or create account"><button class="close-button modal-close" data-close>×</button><div class="section-kicker">WELCOME TO THE MARKET</div><h3 id="auth-title">Good to see you.</h3><div class="auth-tabs"><button class="auth-tab active" data-auth-mode="login">Sign in</button><button class="auth-tab" data-auth-mode="register">Create account</button></div><form id="auth-form"><div id="name-field" class="form-field hidden"><label>Full name</label><input name="full_name" autocomplete="name"></div><div class="form-field"><label>Email address</label><input name="email" type="email" autocomplete="email" required></div><div class="form-field"><label>Password</label><input name="password" type="password" minlength="10" autocomplete="current-password" required></div><button class="primary-button full-width" id="auth-submit">Sign in</button><p class="form-message" id="auth-message"></p></form></section>
+  <section class="modal" id="checkout-modal" aria-label="Checkout"><button class="close-button modal-close" data-close>×</button><div class="section-kicker">A SAFE LITTLE SIMULATION</div><h3>Complete your order.</h3><p class="modal-intro">No payment gateway is connected. Choose an outcome to test the order workflow.</p><form id="checkout-form"><label class="radio-option"><input type="radio" name="outcome" value="success" checked><span><b>Simulate successful payment</b><small>Order is confirmed and inventory is reduced.</small></span></label><label class="radio-option"><input type="radio" name="outcome" value="failure"><span><b>Simulate declined payment</b><small>Payment failure is recorded; stock remains unchanged.</small></span></label><label class="form-label">Payment method</label><select name="payment_method"><option value="simulated_card">Card simulation</option><option value="upi_simulation">UPI simulation</option><option value="cash_simulation">Cash simulation</option></select><button class="primary-button full-width" type="submit">Place simulated order</button><p class="form-message" id="checkout-message"></p></form></section>
+  <section class="modal order-modal" id="order-modal" aria-label="Order confirmation"><button class="close-button modal-close" data-close>×</button><div class="order-success-icon">✓</div><div class="section-kicker">ORDER UPDATE</div><h3 id="order-title">Order received.</h3><p id="order-message" class="modal-intro"></p><div id="order-details" class="order-details"></div><button class="primary-button full-width" data-close>Continue browsing</button></section>
+  <div class="toast" id="toast"></div>
+  <script src="/static/store.js" defer></script>
+</body></html>
