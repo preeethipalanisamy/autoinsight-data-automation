@@ -40,6 +40,9 @@ class Settings:
     qstash_current_signing_key: str = os.getenv("QSTASH_CURRENT_SIGNING_KEY", "")
     qstash_next_signing_key: str = os.getenv("QSTASH_NEXT_SIGNING_KEY", "")
     qstash_destination_url: str = os.getenv("QSTASH_DESTINATION_URL", "")
+    order_lifecycle_enabled: bool = os.getenv("ORDER_LIFECYCLE_ENABLED", "false").lower() == "true"
+    order_lifecycle_destination_url: str = os.getenv("ORDER_LIFECYCLE_DESTINATION_URL", "")
+    order_lifecycle_min_order_id: int = int(os.getenv("ORDER_LIFECYCLE_MIN_ORDER_ID", "0"))
     scheduler_timezone: str = os.getenv("SCHEDULER_TIMEZONE", "Asia/Kolkata")
     seed_demo_customers: bool = os.getenv(
         "SEED_DEMO_CUSTOMERS", "false" if os.getenv("APP_ENV", "development").lower() == "production" else "true"

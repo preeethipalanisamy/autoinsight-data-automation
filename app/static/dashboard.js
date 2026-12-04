@@ -175,3 +175,12 @@ $('report-end').addEventListener('change',()=>{currentBusinessReport=null;$('dow
 if(token){showApp();loadDashboard().catch(()=>showLogin());}else showLogin();
 setInterval(()=>{if(token&&!document.hidden&&!$('dashboard-app').classList.contains('hidden'))loadDashboard();},120000);
 document.addEventListener('visibilitychange',()=>{if(token&&!document.hidden&&!$('dashboard-app').classList.contains('hidden'))loadDashboard();});
+
+// Keep marketplace administration separate from the analytics workspace.
+document.querySelectorAll('[data-workspace-tab]').forEach(btn=>btn.addEventListener('click',()=>{
+  const selected=btn.dataset.workspaceTab;
+  document.querySelectorAll('[data-workspace-tab]').forEach(x=>{const active=x===btn;x.classList.toggle('active',active);x.setAttribute('aria-selected',String(active));});
+  $('analytics-workspace').classList.toggle('hidden',selected!=='analytics');
+  $('management-workspace').classList.toggle('hidden',selected!=='management');
+  if(selected==='management')renderManagement();
+}));

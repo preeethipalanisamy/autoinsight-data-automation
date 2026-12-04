@@ -29,6 +29,7 @@ from app.schemas import (CheckoutRequest, InventoryUpdate, LoginRequest, Product
 from app.services.analytics import analyst_briefing, category_performance, operations, overview, profile_operational_data, trends
 from app.services.marketplace import (advance_order_lifecycle, cancel_order, create_order,
                                       make_simulated_order)
+from app.services.order_lifecycle import process_due_order_lifecycle
 from app.services.pipeline import ingest_olist_csvs, run_incremental_pipeline
 from app.services.olist_archive import archive_olist_source_files
 from app.services.runtime import PipelineScheduler, runtime
@@ -103,7 +104,7 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
             if scheduler:
                 scheduler.shutdown()
 
-    app = FastAPI(title="AutoInsight Market & Intelligence", version="0.2.0",
+    app = FastAPI(title="AutoInsight Market & Intelligence", version=(ROOT_DIR / "VERSION").read_text(encoding="utf-8").strip(),
                   description="Synthetic e-commerce operations and historical marketplace analytics.",
                   lifespan=lifespan)
     app.state.database_engine = app_engine
@@ -156,7 +157,7 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "service": "autoinsight", "version": "0.2.0"}
+        return {"status": "ok", "service": "autoinsight", "version": (ROOT_DIR / "VERSION").read_text(encoding="utf-8").strip()}
 
     @app.get("/ready")
     def readiness(db: Session = Depends(get_db)):
@@ -378,6 +379,19 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
                  "started_at": row.started_at.isoformat(),
                  "finished_at": row.finished_at.isoformat() if row.finished_at else None,
                  "message": row.message} for row in rows]
+
+    @app.post("/api/scheduler/order-lifecycle")
+    async def external_order_lifecycle(request: Request, db: Session = Depends(get_db)):
+        if not settings.order_lifecycle_enabled:
+            raise HTTPException(status_code=404, detail="Automatic order lifecycle is disabled.")
+        destination = settings.order_lifecycle_destination_url.strip()
+        signature = request.headers.get("Upstash-Signature")
+        body = await request.body()
+        if not destination or not verify_qstash_signature(signature, body, destination,
+                settings.qstash_current_signing_key, settings.qstash_next_signing_key):
+            raise HTTPException(status_code=401, detail="Invalid scheduler signature.")
+        result = process_due_order_lifecycle(db, settings.order_lifecycle_min_order_id, limit=40)
+        return result
 
     @app.post("/api/scheduler/transactions")
     async def external_scheduled_transactions():
