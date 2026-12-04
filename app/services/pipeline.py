@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 import pandas as pd
-from sqlalchemy import select, func, and_, or_
+from sqlalchemy import select, func, and_, or_, exists
 from sqlalchemy.orm import Session, selectinload, joinedload
 from app.core.config import ROOT_DIR
 from app.models import (AnalyticsOrderFact, DataQualityIssue, Order, PipelineRun,
@@ -53,9 +53,25 @@ def run_incremental_pipeline(db: Session) -> dict:
         ).where(Order.source_id == SYNTHETIC_SOURCE).order_by(Order.updated_at, Order.id)
         if last_cursor:
             cursor_timestamp, cursor_id = last_cursor
+            # A high-water cursor alone loses late-arriving business events when
+            # simulated event time is older than the last successful run. Keep
+            # the fast cursor path, but always reconcile rows missing either
+            # governed-layer representation. This also repairs the V18 backlog
+            # without resetting or deleting the existing watermark/data.
+            missing_fact = ~exists().where(
+                AnalyticsOrderFact.source_id == SYNTHETIC_SOURCE,
+                AnalyticsOrderFact.source_order_id == Order.order_code,
+            )
+            missing_raw = ~exists().where(
+                RawSourceRecord.source_id == SYNTHETIC_SOURCE,
+                RawSourceRecord.entity_name == "orders",
+                RawSourceRecord.source_key == Order.order_code,
+            )
             query = query.where(or_(
                 Order.updated_at > cursor_timestamp,
                 and_(Order.updated_at == cursor_timestamp, Order.id > cursor_id),
+                missing_fact,
+                missing_raw,
             ))
         # Bound each invocation. The composite watermark resumes the next page
         # on the following run instead of materialising an unbounded backlog.

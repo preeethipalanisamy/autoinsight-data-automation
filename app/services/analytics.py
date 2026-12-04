@@ -1,10 +1,10 @@
 from __future__ import annotations
 from collections import defaultdict
-from sqlalchemy import select, func, and_, case, cast, Float, true
+from sqlalchemy import select, func, and_, case, cast, Float, true, exists
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 from app.models import (AnalyticsOrderFact, DataQualityIssue, Inventory, Order,
-                        PipelineRun, Product, RawSourceRecord)
+                        PipelineRun, Product, RawSourceRecord, OrderItem, Payment)
 from app.services.monitoring import evaluate_monitoring_alerts
 
 
@@ -185,3 +185,77 @@ def operations(db: Session) -> dict:
                            "product_name": product_lookup[x.product_id] if x.product_id in product_lookup else "Unknown",
                            "quantity_available": x.quantity_available, "reorder_level": x.reorder_level}
                           for x in inventory if x.quantity_available <= x.reorder_level]}
+
+
+def analyst_briefing(source_stats: dict, categories: list[dict], ops: dict) -> dict:
+    """Create deterministic, plain-language commentary from verified dashboard aggregates.
+
+    This is rules-based business interpretation, not an LLM-generated claim.
+    It intentionally avoids unsupported conversion, profit, margin or forecast metrics.
+    """
+    currency = source_stats.get("currency_code", "INR")
+    orders = int(source_stats.get("order_count", 0) or 0)
+    eligible = int(source_stats.get("eligible_order_count", 0) or 0)
+    value = float(source_stats.get("order_value", 0) or 0)
+    aov = float(source_stats.get("average_order_value", 0) or 0)
+    cancelled = int(source_stats.get("cancelled_orders", 0) or 0)
+    cancel_rate = float(source_stats.get("cancellation_rate", 0) or 0)
+    issue_count = int((ops.get("quality_summary") or {}).get("total_issues", 0) or 0)
+    low_stock = len(ops.get("low_stock") or [])
+    observations: list[str] = []
+    actions: list[str] = []
+    if orders == 0:
+        headline = "There is not enough loaded order data to assess this source yet."
+        observations.append("No analytical order facts are currently available for the selected source and period.")
+        actions.append("Check the selected source and date coverage, then run the governed pipeline if new operational orders are waiting to be analysed.")
+    else:
+        headline = f"{eligible:,} eligible orders generated {currency} {value:,.2f} in eligible item order value."
+        observations.append(f"The selected source contains {orders:,} analytical orders; {eligible:,} are included in eligible order value. Average eligible order value is {currency} {aov:,.2f}.")
+        if cancelled:
+            observations.append(f"{cancelled:,} orders ({cancel_rate:.1f}%) are cancelled. Cancelled and payment-failed orders are excluded from eligible item order value.")
+            actions.append("Review cancellation reasons and the affected order stages before changing fulfilment or customer policies.")
+        if categories:
+            top = categories[0]
+            observations.append(f"{top.get('category', 'The leading category')} is the largest recorded category by eligible item order value: {currency} {float(top.get('order_value', 0) or 0):,.2f}.")
+            actions.append("Use the leading category as a starting point for stock and merchandising review; compare availability and demand before reallocating inventory.")
+        if not actions:
+            actions.append("Continue monitoring order volume, eligible order value and category mix as additional transactions are ingested.")
+    if issue_count:
+        observations.append(f"The quality history contains {issue_count:,} recorded issue events across sources; inspect the issue profile to distinguish current problems from historical events.")
+        actions.append("Resolve recurring high-severity data-quality rules before using the affected records for operational decisions.")
+    if low_stock:
+        observations.append(f"{low_stock:,} products are currently at or below their configured reorder level.")
+        actions.append("Review the low-stock list with the purchasing owner; reorder levels are operational thresholds, not demand forecasts.")
+    return {"headline": headline, "observations": observations, "recommended_actions": list(dict.fromkeys(actions)),
+            "basis": {"source_currency": currency, "order_count": orders, "eligible_order_count": eligible,
+                      "eligible_item_order_value": round(value, 2), "average_order_value": round(aov, 2),
+                      "cancelled_orders": cancelled, "cancellation_rate_pct": round(cancel_rate, 2),
+                      "recorded_quality_issue_events_all_sources": issue_count, "low_stock_skus": low_stock},
+            "limitations": ["This briefing describes recorded order and inventory data; it is not accounting revenue, profit or margin.",
+                            "Conversion rate requires visitor or session data, and profit analysis requires product cost and operating expense data.",
+                            "Recommendations are rule-based prompts for review, not automated business decisions."]}
+
+
+def profile_operational_data(db: Session) -> dict:
+    """Lightweight SQL-side profile in one database round trip; no row dumps."""
+    total_orders = select(func.count(Order.id)).scalar_subquery()
+    no_items = select(func.count(Order.id)).where(~exists().where(OrderItem.order_id == Order.id)).scalar_subquery()
+    negative_orders = select(func.count(Order.id)).where(Order.total_amount < 0).scalar_subquery()
+    no_payment = select(func.count(Order.id)).where(~exists().where(Payment.order_id == Order.id)).scalar_subquery()
+    failed_payments = select(func.count(Payment.id)).where(Payment.status == "failed").scalar_subquery()
+    products = select(func.count(Product.id)).scalar_subquery()
+    products_without_inventory = select(func.count(Product.id)).where(~exists().where(Inventory.product_id == Product.id)).scalar_subquery()
+    row = db.execute(select(total_orders, no_items, negative_orders, no_payment,
+                            failed_payments, products, products_without_inventory)).one()
+    total_orders, no_items, negative_orders, no_payment, failed_payments, products, products_without_inventory = (int(x or 0) for x in row)
+    return {"scope": "Operational marketplace tables", "orders_inspected": total_orders,
+            "orders_without_line_items": no_items, "orders_with_negative_total": negative_orders,
+            "orders_without_payment_record": no_payment, "failed_payment_records": failed_payments,
+            "products_inspected": products, "products_without_inventory_record": products_without_inventory,
+            "checks": [
+                {"name": "Order line-item completeness", "affected_rows": no_items, "status": "review" if no_items else "pass"},
+                {"name": "Non-negative order totals", "affected_rows": negative_orders, "status": "review" if negative_orders else "pass"},
+                {"name": "Payment record presence", "affected_rows": no_payment, "status": "review" if no_payment else "pass"},
+                {"name": "Product inventory linkage", "affected_rows": products_without_inventory, "status": "review" if products_without_inventory else "pass"},
+            ],
+            "method_note": "Counts are computed in one SQL round trip from current operational records. A missing payment record is a review signal, not automatically a defect, because payment workflows may be incomplete."}

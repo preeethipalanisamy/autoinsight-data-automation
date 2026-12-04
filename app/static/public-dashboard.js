@@ -5,7 +5,7 @@ const fmtMoney = (value, currency) => new Intl.NumberFormat(currency === 'BRL' ?
   style: 'currency', currency, maximumFractionDigits: 2, minimumFractionDigits: 2
 }).format(Number(value || 0));
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let source = 'AUTOINSIGHT_HISTORICAL';
+let source = 'AUTOINSIGHT_SYNTHETIC';
 let refreshTimer = null;
 async function getJson(path) {
   const response = await fetch(path, {headers:{'Accept':'application/json'}});
@@ -69,5 +69,7 @@ async function loadPublicDashboard() {
 }
 $('public-source-select').addEventListener('change', event => { source = event.target.value; loadPublicDashboard(); });
 $('public-refresh-button').addEventListener('click', loadPublicDashboard);
+document.querySelectorAll('[data-public-tab]').forEach(btn=>btn.addEventListener('click',()=>{const selected=btn.dataset.publicTab;document.querySelectorAll('[data-public-tab]').forEach(x=>{const active=x===btn;x.classList.toggle('active',active);x.setAttribute('aria-selected',String(active));});document.querySelectorAll('[data-public-view]').forEach(x=>x.classList.toggle('analytics-view-hidden',x.dataset.publicView!==selected));}));
+
 loadPublicDashboard();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) loadPublicDashboard(); });

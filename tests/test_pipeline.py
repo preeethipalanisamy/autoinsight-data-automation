@@ -182,3 +182,55 @@ def test_missing_data_scenario_is_logged_without_creating_analytics_fact(client,
     synthetic = next(x for x in client.get('/api/analytics/overview').json()['sources']
                      if x['source_id'] == 'AUTOINSIGHT_SYNTHETIC')
     assert synthetic['order_count'] == 0
+
+
+def test_incremental_pipeline_recovers_late_arriving_record_behind_watermark(client, customer_token, admin_token):
+    """A late business event must be ingested even when its event/update time is behind the cursor."""
+    from sqlalchemy.orm import Session
+    from app.models import Order, AnalyticsOrderFact, RawSourceRecord, Watermark
+    from sqlalchemy import select
+
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    first = _place_order(client, customer_token)
+    assert first.status_code == 200
+    assert client.post('/api/admin/pipeline/run', headers=headers).json()['records_loaded'] == 1
+
+    late = _place_order(client, customer_token)
+    assert late.status_code == 200
+    with Session(client.app.state.database_engine) as db:
+        first_order = db.get(Order, first.json()['id'])
+        late_order = db.get(Order, late.json()['id'])
+        # Simulate V18 batch behaviour: a later-arriving row carries an older
+        # updated_at value than the already-advanced cursor.
+        late_order.updated_at = first_order.updated_at
+        db.commit()
+        watermark = db.scalar(select(Watermark).where(Watermark.pipeline_name == 'synthetic_orders'))
+        assert watermark is not None
+
+    result = client.post('/api/admin/pipeline/run', headers=headers)
+    assert result.status_code == 200, result.text
+    assert result.json()['records_read'] == 1
+    assert result.json()['records_loaded'] == 1
+    with Session(client.app.state.database_engine) as db:
+        assert db.scalar(select(AnalyticsOrderFact.id).where(
+            AnalyticsOrderFact.source_order_id == late.json()['order_code'])) is not None
+        assert db.scalar(select(RawSourceRecord.id).where(
+            RawSourceRecord.source_key == late.json()['order_code'])) is not None
+
+
+def test_pipeline_reconciles_missing_raw_snapshot_for_existing_fact(client, customer_token, admin_token):
+    from sqlalchemy.orm import Session
+    from sqlalchemy import select, delete
+    from app.models import RawSourceRecord
+
+    placed = _place_order(client, customer_token)
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    assert client.post('/api/admin/pipeline/run', headers=headers).json()['records_loaded'] == 1
+    with Session(client.app.state.database_engine) as db:
+        db.execute(delete(RawSourceRecord).where(RawSourceRecord.source_key == placed.json()['order_code']))
+        db.commit()
+    result = client.post('/api/admin/pipeline/run', headers=headers)
+    assert result.status_code == 200
+    assert result.json()['records_read'] == 1
+    assert result.json()['records_loaded'] == 0
+    assert result.json()['records_updated'] == 1

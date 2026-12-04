@@ -114,3 +114,20 @@ def test_reporting_assets_document_currency_and_eligibility_consistently():
     assert '"OLIST_HISTORICAL", "BRL"' in dax
     assert '"AUTOINSIGHT_SYNTHETIC", "INR"' in dax
     assert "minimumFractionDigits:2,maximumFractionDigits:2" in dashboard
+
+
+def test_admin_dashboard_includes_plain_language_analyst_briefing(client, admin_token):
+    response = client.get('/api/admin/dashboard', headers={'Authorization': f'Bearer {admin_token}'})
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload['analyst_briefing']['headline']
+    assert payload['analyst_briefing']['basis']['source_currency'] == 'INR'
+    assert payload['analyst_briefing']['limitations']
+    assert payload['data_profile']['scope'] == 'Operational marketplace tables'
+    assert {'orders_without_line_items', 'orders_with_negative_total', 'products_without_inventory_record'} <= payload['data_profile'].keys()
+
+
+def test_admin_dashboard_defaults_to_live_synthetic_source(client, admin_token):
+    response = client.get('/api/admin/dashboard', headers={'Authorization': f'Bearer {admin_token}'})
+    assert response.status_code == 200
+    assert response.json()['trends']['source_id'] == 'AUTOINSIGHT_SYNTHETIC'

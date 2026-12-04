@@ -10,9 +10,9 @@
   <div class="announcement">A thoughtfully simulated marketplace · Every transaction is synthetic</div>
   <header class="site-header">
     <a class="brand" href="/"><span class="brand-mark">a.</span><span>autoinsight<span class="brand-light">market</span></span></a>
-    <nav class="main-nav"><a href="#shop">Shop</a><a href="#categories">Categories</a><a href="#story">Our approach</a></nav>
+    <nav class="main-nav"><a href="#shop">Shop</a><a href="#story">Our approach</a><a href="#dashboard-link">Analytics</a><a href="#" id="my-orders-link" class="hidden">My orders</a></nav>
     <div class="header-actions">
-      <button class="icon-button" id="account-button" aria-label="Account">♙ <span id="account-label">Sign in</span></button>
+      <button class="icon-button hidden" id="my-orders-action" type="button">My orders</button><button class="icon-button" id="account-button" aria-label="Account">♙ <span id="account-label">Sign in</span></button>
       <button class="cart-button" id="cart-button">Bag <span class="cart-count" id="cart-count">0</span></button>
     </div>
   </header>
@@ -35,10 +35,6 @@
         <div class="hero-note note-bottom">THOUGHTFULLY PICKED · ALWAYS</div>
       </div>
     </section>
-    <section class="category-strip" id="categories">
-      <div class="section-kicker">BROWSE BY INTEREST</div>
-      <div class="category-pills" id="category-list"><span class="muted">Loading categories…</span></div>
-    </section>
     <section class="shop-section" id="shop">
       <div class="section-head">
         <div><div class="section-kicker">THE COLLECTION</div><h2>Useful things, <em>lovely details.</em></h2></div>
@@ -52,7 +48,7 @@
       <div class="story-foot"><span>NO REAL PAYMENTS</span><span>NO REAL CUSTOMER DATA</span><span>JUST A WORKING SYSTEM</span></div>
     </section>
   </main>
-  <footer class="site-footer"><a class="brand" href="/"><span class="brand-mark">a.</span><span>autoinsight<span class="brand-light">market</span></span></a><span>© AutoInsight Market · Synthetic demonstration environment</span><a href="/dashboard">Public analytics ↗</a></footer>
+  <footer class="site-footer"><a class="brand" href="/"><span class="brand-mark">a.</span><span>autoinsight<span class="brand-light">market</span></span></a><span>© AutoInsight Market · Synthetic demonstration environment</span><a id="dashboard-link" href="/dashboard">Public analytics ↗</a></footer>
 
   <div class="overlay" id="overlay"></div>
   <aside class="drawer" id="cart-drawer" aria-label="Shopping bag"><div class="drawer-head"><div><div class="section-kicker">YOUR SELECTION</div><h3>Your bag</h3></div><button class="close-button" data-close>×</button></div><div id="cart-lines" class="cart-lines"><p class="muted">Your bag is empty.</p></div><div class="drawer-bottom"><div class="total-line"><span>Subtotal</span><strong id="cart-total">₹0</strong></div><p class="small-note">Shipping and taxes are not modelled in this simulation.</p><button id="checkout-button" class="primary-button full-width">Continue to checkout</button></div></aside>

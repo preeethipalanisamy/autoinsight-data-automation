@@ -4,11 +4,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_storefront_recovers_from_corrupt_local_storage_and_escapes_category_slug():
+def test_storefront_recovers_from_corrupt_local_storage_and_removes_redundant_category_filter():
     source = (ROOT / "app/static/store.js").read_text(encoding="utf-8")
     assert "function readStoredJson" in source
     assert "function normalizeCart" in source
-    assert 'data-category="${escapeHtml(c.slug)}"' in source
+    markup = (ROOT / "app/static/index.html").read_text(encoding="utf-8")
+    assert 'id="categories"' not in markup
+    assert 'id="category-list"' not in markup
+    assert 'id="my-orders-link"' in markup
 
 
 def test_checkout_disables_submit_while_request_is_in_flight():

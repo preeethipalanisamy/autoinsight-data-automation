@@ -7,7 +7,7 @@ const esc = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>
 let managementTab='orders';
 let managementData={orders:[],products:[],sellers:[],customers:[],payments:[],categories:[]};
 let token=localStorage.getItem('ai_admin_token');
-let source=$('source-select')?.value||'AUTOINSIGHT_HISTORICAL';
+let source=$('source-select')?.value||'AUTOINSIGHT_SYNTHETIC';
 const api=async(path,options={})=>{const headers={'Content-Type':'application/json',...(options.headers||{})};if(token)headers.Authorization=`Bearer ${token}`;const r=await fetch(path,{...options,headers});const data=await r.json().catch(()=>({detail:`Server returned a non-JSON response (HTTP ${r.status}). The service may be restarting or temporarily unavailable.`}));if(!r.ok)throw new Error(data.detail||`Request failed (${r.status})`);return data;};
 function message(id,text,isError=false){$(id).textContent=text;$(id).classList.toggle('error',isError);}
 function toast(text){$('toast').textContent=text;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2300);}
@@ -26,6 +26,20 @@ function drawMonitoring(monitoring){
   $('monitoring-delivery-note').textContent=monitoring?.delivery||'Alerts are evaluated on dashboard refresh.';
   const alerts=monitoring?.alerts||[];
   el.innerHTML=alerts.length?alerts.map(a=>`<div class="quality-item"><b>${esc(a.severity.toUpperCase())} · ${esc(a.title)}</b><p>${esc(a.message)}</p><small>${esc(a.code)} · Threshold: ${number(a.threshold)}</small></div>`).join(''):'<div class="quality-item"><b>No active monitoring alerts</b><p>Current pipeline and quality history are within the configured thresholds.</p></div>';
+}
+function drawDataProfile(profile){
+  if(!profile)return;
+  const metrics=[['Orders inspected',profile.orders_inspected],['Orders without items',profile.orders_without_line_items],['Negative order totals',profile.orders_with_negative_total],['Orders without payment record',profile.orders_without_payment_record],['Failed payments',profile.failed_payment_records],['Products without inventory',profile.products_without_inventory_record]];
+  $('data-profile-grid').innerHTML=metrics.map(([label,value])=>kpi(esc(label),number(value),'Current operational records')).join('');
+  $('data-profile-checks').innerHTML=(profile.checks||[]).map(x=>`<div class="quality-item"><b>${esc(x.name)} · ${esc(x.status.toUpperCase())}</b><p>${number(x.affected_rows)} affected row(s)</p></div>`).join('');
+  $('data-profile-note').textContent=profile.method_note||'';
+}
+function drawAnalystBriefing(briefing){
+  if(!briefing)return;
+  $('analyst-headline').textContent=briefing.headline||'No business summary is available.';
+  $('analyst-observations').innerHTML=(briefing.observations||[]).map(x=>`<div class="quality-item"><p>${esc(x)}</p></div>`).join('')||'<p class="muted">No observations yet.</p>';
+  $('analyst-actions').innerHTML=(briefing.recommended_actions||[]).map(x=>`<div class="quality-item"><p>${esc(x)}</p></div>`).join('')||'<p class="muted">No actions suggested.</p>';
+  $('analyst-limitations').textContent=(briefing.limitations||[]).join(' ');
 }
 function drawQuality(rows){const el=$('quality-list');el.innerHTML=rows.length?rows.map(x=>`<div class="quality-item"><b>${esc(x.rule_code)} · ${esc(x.severity)}</b><p>${esc(x.details)}${x.record_key?` (${esc(x.record_key)})`:''}</p></div>`).join(''):'<p class="muted">No quality incidents recorded in recent runs.</p>';}
 
@@ -75,14 +89,16 @@ $('download-report-button').addEventListener('click',async()=>{
 async function loadOlistArchive(){const rows=await api('/api/admin/olist/source-files');const total=rows.reduce((n,x)=>n+Number(x.compressed_size_bytes||0),0);$('olist-archive-status').innerHTML=rows.length?`<b>${number(rows.length)} source CSV files stored in PostgreSQL</b><br>${number(total)} compressed bytes · ${rows.map(x=>esc(x.file_name)).join(', ')}`:'No Olist source archive is stored in this database yet. Run the local acquisition/profile/Neon import script after configuring Kaggle and Neon access.';}
 
 async function loadDashboard(){
+  const refreshButton=$('refresh-button');
+  if(refreshButton){refreshButton.disabled=true;refreshButton.textContent='Refreshing…';}
   try{
     const bundle=await api(`/api/admin/dashboard?source_id=${encodeURIComponent(source)}`);const ov=bundle;const trend=bundle.trends;const cats=bundle.categories;const ops=bundle.operations;
     const stats=ov.sources.find(x=>x.source_id===source)||{order_count:0,order_value:0,average_order_value:0,unique_customers:0,cancelled_orders:0,cancellation_rate:0};
     $('kpi-grid').innerHTML=kpi('Eligible item order value',moneyFor(stats.order_value,stats.currency_code||'INR'),'Excludes cancelled and payment-failed orders')+kpi('Orders',number(stats.order_count),'Distinct order records loaded')+kpi('Average order value',moneyFor(stats.average_order_value,stats.currency_code||'INR'),'Eligible item order value ÷ eligible order count')+kpi('Unique customers',number(stats.unique_customers),'Distinct customer identifiers');
     $('refresh-label').textContent=ov.last_successful_refresh?`Last successful refresh: ${new Date(ov.last_successful_refresh).toLocaleString()}`:'No successful refresh yet — create transactions and run the pipeline.';
     $('source-description').textContent=source==='AUTOINSIGHT_HISTORICAL'?'Pre-generated synthetic historical activity · INR · clearly labelled simulation.':(source==='OLIST_HISTORICAL'?'Retired legacy Olist archive · BRL.':'Live simulated AutoInsight Market activity · INR.');
-    drawTrends(trend);drawCategories(cats);drawRuns(ops.pipeline_runs);drawMonitoring(ops.monitoring);drawQuality(ops.quality_issues);drawQualitySummary(ops.quality_summary);drawLineage(ops.lineage_reconciliation);drawSimulator({});await loadManagement();
-  }catch(e){toast(e.message);if(e.message.toLowerCase().includes('authentication')||e.message.toLowerCase().includes('token')||e.message.toLowerCase().includes('unauthorized')){token=null;localStorage.removeItem('ai_admin_token');showLogin();}}
+    drawTrends(trend);drawCategories(cats);drawDataProfile(bundle.data_profile);drawAnalystBriefing(bundle.analyst_briefing);drawRuns(ops.pipeline_runs);drawMonitoring(ops.monitoring);drawQuality(ops.quality_issues);drawQualitySummary(ops.quality_summary);drawLineage(ops.lineage_reconciliation);drawSimulator({});await loadManagement();
+  }catch(e){toast(e.message);message('refresh-label',`Refresh failed: ${e.message}`,true);if(e.message.toLowerCase().includes('authentication')||e.message.toLowerCase().includes('token')||e.message.toLowerCase().includes('unauthorized')){token=null;localStorage.removeItem('ai_admin_token');showLogin();}}finally{if(refreshButton){refreshButton.disabled=false;refreshButton.textContent='↻ Refresh view';}}
 }
 function drawSimulator(s){if($('simulator-state'))$('simulator-state').textContent='Manual batch mode';if($('simulator-last-tick'))$('simulator-last-tick').textContent='No background transaction generator is running.';}
 function showLogin(){ $('admin-login').classList.remove('hidden');$('dashboard-app').classList.add('hidden'); }
@@ -148,6 +164,8 @@ $('management-content').addEventListener('click',async e=>{
   }catch(err){toast(err.message);}
 });
 document.querySelectorAll('[data-admin-tab]').forEach(btn=>btn.addEventListener('click',()=>{managementTab=btn.dataset.adminTab;renderManagement();}));
+document.querySelectorAll('[data-analytics-tab]').forEach(btn=>btn.addEventListener('click',()=>{const selected=btn.dataset.analyticsTab;document.querySelectorAll('[data-analytics-tab]').forEach(x=>{const active=x===btn;x.classList.toggle('active',active);x.setAttribute('aria-selected',String(active));});document.querySelectorAll('[data-analytics-view]').forEach(x=>x.classList.toggle('analytics-view-hidden',x.dataset.analyticsView!==selected));}));
+
 
 const reportEndDefault=new Date(),reportStartDefault=new Date();reportStartDefault.setDate(reportStartDefault.getDate()-29);
 const isoDate=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;

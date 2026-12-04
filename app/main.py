@@ -26,7 +26,7 @@ from app.schemas import (CheckoutRequest, InventoryUpdate, LoginRequest, Product
                          RegisterRequest, ScenarioRequest, SimulationBatchRequest, SimulationConfigRequest,
                          ProductUpdate, SellerCreate, SellerUpdate, CustomerStatusUpdate,
                          ScheduledTransactionConfigRequest)
-from app.services.analytics import category_performance, operations, overview, trends
+from app.services.analytics import analyst_briefing, category_performance, operations, overview, profile_operational_data, trends
 from app.services.marketplace import (advance_order_lifecycle, cancel_order, create_order,
                                       make_simulated_order)
 from app.services.pipeline import ingest_olist_csvs, run_incremental_pipeline
@@ -390,7 +390,7 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
         return data
 
     @app.get("/api/admin/dashboard")
-    def admin_dashboard_payload(source_id: str = Query("AUTOINSIGHT_HISTORICAL"),
+    def admin_dashboard_payload(source_id: str = Query("AUTOINSIGHT_SYNTHETIC"),
                                 _: Customer = Depends(require_admin), db: Session = Depends(get_db)):
         if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC", "OLIST_HISTORICAL"}:
             raise HTTPException(status_code=422, detail="Unknown data source")
@@ -398,6 +398,9 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
         result["trends"] = trends(db, source_id)
         result["categories"] = category_performance(db, source_id)
         result["operations"] = operations(db)
+        result["data_profile"] = profile_operational_data(db)
+        selected = next((row for row in result["sources"] if row["source_id"] == source_id), {})
+        result["analyst_briefing"] = analyst_briefing(selected, result["categories"], result["operations"])
         return result
 
     @app.get("/api/admin/simulator/status")
@@ -444,8 +447,10 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
             try:
                 order = make_simulated_order(db, customer, rng, payload.payment_failure_rate, catalog=catalog)
                 simulated_at = start_dt + timedelta(seconds=rng.randint(0, span_seconds))
+                # created_at is the simulated business-event timestamp. Keep
+                # updated_at as the real ingestion/change timestamp so late
+                # historical batches remain visible to incremental ETL.
                 order.created_at = simulated_at.replace(tzinfo=None)
-                order.updated_at = simulated_at.replace(tzinfo=None)
                 for event in db.scalars(select(OrderStatusHistory).where(OrderStatusHistory.order_id == order.id)).all():
                     event.occurred_at = simulated_at.replace(tzinfo=None)
                 for payment in db.scalars(select(Payment).where(Payment.order_id == order.id)).all():
@@ -457,7 +462,6 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
                 if order.status == "payment_failed": failed += 1
                 elif rng.random() < payload.cancellation_rate:
                     cancel_order(db, order)
-                    order.updated_at = simulated_at.replace(tzinfo=None)
                     cancellation_event = db.scalar(select(OrderStatusHistory).where(
                         OrderStatusHistory.order_id == order.id,
                         OrderStatusHistory.to_status == "cancelled").order_by(OrderStatusHistory.id.desc()).limit(1))
