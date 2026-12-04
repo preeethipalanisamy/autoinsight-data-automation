@@ -53,6 +53,21 @@ function drawLineage(rows){
   $('lineage-table').innerHTML=rows.length?rows.map(x=>`<tr><td>${esc(x.source_id)}</td><td>${number(x.raw_order_snapshots)}</td><td>${number(x.analytics_facts)}</td><td>${number(x.facts_without_raw_snapshot)}</td><td>${number(x.raw_snapshots_without_fact)}</td><td>${x.coverage_percent===null?'—':`${Number(x.coverage_percent).toFixed(2)}%`}</td></tr>`).join(''):'<tr><td colspan="6">No source snapshots or analytical facts yet.</td></tr>';
 }
 
+function drawStudio(bundle){
+  const profile=bundle.data_profile||{}, ops=bundle.operations||{}, runs=ops.pipeline_runs||[];
+  const latest=runs[0], checks=profile.checks||[], failedChecks=checks.filter(x=>x.status!=='pass').length;
+  const issues=ops.quality_summary?.total_issues||0;
+  $('studio-profile-state').textContent=profile.orders_inspected===undefined?'WAITING':(failedChecks?'REVIEW':'READY');
+  $('studio-profile-result').textContent=profile.orders_inspected===undefined?'Profile did not load.':`${number(profile.orders_inspected)} orders · ${number(profile.products_inspected)} products checked`;
+  $('studio-pipeline-state').textContent=latest?(latest.status==='success'?'CURRENT':latest.status.toUpperCase()):'READY';
+  $('studio-pipeline-result').textContent=latest?`Run #${latest.id} · ${number(latest.records_read)} read · ${number(latest.records_loaded)} new · ${number(latest.records_updated||0)} updated`: 'No pipeline history is available yet.';
+  $('studio-quality-state').textContent=failedChecks||issues?'REVIEW':'READY';
+  $('studio-quality-result').textContent=`${number(failedChecks)} operational checks need review · ${number(issues)} issue events recorded`;
+  $('studio-report-state').textContent=currentBusinessReport?'COMPLETE':'READY';
+  $('studio-report-result').textContent=currentBusinessReport?`${currentBusinessReport.source.source_id} · ${currentBusinessReport.period.start_date} to ${currentBusinessReport.period.end_date}`:'Report runs on request; no report history is stored.';
+  $('studio-source-note').textContent=`Selected source: ${source.replaceAll('_',' ')} · ${source==='OLIST_HISTORICAL'?'legacy BRL archive':'INR AutoInsight dataset'}.`;
+}
+
 let currentBusinessReport=null;
 function reportQuery(){
   const params=new URLSearchParams({source_id:source});
@@ -97,7 +112,7 @@ async function loadDashboard(){
     $('kpi-grid').innerHTML=kpi('Eligible item order value',moneyFor(stats.order_value,stats.currency_code||'INR'),'Excludes cancelled and payment-failed orders')+kpi('Orders',number(stats.order_count),'Distinct order records loaded')+kpi('Average order value',moneyFor(stats.average_order_value,stats.currency_code||'INR'),'Eligible item order value ÷ eligible order count')+kpi('Unique customers',number(stats.unique_customers),'Distinct customer identifiers');
     $('refresh-label').textContent=ov.last_successful_refresh?`Last successful refresh: ${new Date(ov.last_successful_refresh).toLocaleString()}`:'No successful refresh yet — create transactions and run the pipeline.';
     $('source-description').textContent=source==='AUTOINSIGHT_HISTORICAL'?'Pre-generated synthetic historical activity · INR · clearly labelled simulation.':(source==='OLIST_HISTORICAL'?'Retired legacy Olist archive · BRL.':'Live simulated AutoInsight Market activity · INR.');
-    drawTrends(trend);drawCategories(cats);drawDataProfile(bundle.data_profile);drawAnalystBriefing(bundle.analyst_briefing);drawRuns(ops.pipeline_runs);drawMonitoring(ops.monitoring);drawQuality(ops.quality_issues);drawQualitySummary(ops.quality_summary);drawLineage(ops.lineage_reconciliation);drawSimulator({});await loadManagement();
+    drawTrends(trend);drawCategories(cats);drawDataProfile(bundle.data_profile);drawAnalystBriefing(bundle.analyst_briefing);drawRuns(ops.pipeline_runs);drawMonitoring(ops.monitoring);drawQuality(ops.quality_issues);drawQualitySummary(ops.quality_summary);drawLineage(ops.lineage_reconciliation);drawStudio(bundle);drawSimulator({});await loadManagement();
   }catch(e){toast(e.message);message('refresh-label',`Refresh failed: ${e.message}`,true);if(e.message.toLowerCase().includes('authentication')||e.message.toLowerCase().includes('token')||e.message.toLowerCase().includes('unauthorized')){token=null;localStorage.removeItem('ai_admin_token');showLogin();}}finally{if(refreshButton){refreshButton.disabled=false;refreshButton.textContent='↻ Refresh view';}}
 }
 function drawSimulator(s){if($('simulator-state'))$('simulator-state').textContent='Manual batch mode';if($('simulator-last-tick'))$('simulator-last-tick').textContent='No background transaction generator is running.';}
@@ -108,6 +123,11 @@ $('logout-button').addEventListener('click',()=>{token=null;localStorage.removeI
 $('refresh-button').addEventListener('click',loadDashboard);
 $('source-select').addEventListener('change',e=>{source=e.target.value;currentBusinessReport=null;$('download-report-button').disabled=true;loadDashboard();});
 $('run-pipeline-button').addEventListener('click',async()=>{const b=$('run-pipeline-button');b.disabled=true;b.textContent='Running…';try{const r=await api('/api/admin/pipeline/run',{method:'POST'});toast(`Pipeline complete · ${number(r.records_loaded)} records loaded`);await loadDashboard();}catch(e){toast(e.message);}finally{b.disabled=false;b.textContent='Run pipeline now';}});
+$('studio-run-pipeline').addEventListener('click',async()=>{const b=$('studio-run-pipeline');b.disabled=true;b.textContent='Processing bounded batch…';try{const r=await api('/api/admin/pipeline/run',{method:'POST'});toast(`Pipeline complete · ${number(r.records_loaded)} new records`);await loadDashboard();}catch(e){toast(e.message);}finally{b.disabled=false;b.textContent='Run incremental pipeline';}});
+document.querySelectorAll('[data-studio-action]').forEach(button=>button.addEventListener('click',()=>{
+  const target=button.dataset.studioAction;
+  document.querySelector(`[data-analytics-tab="${target}"]`)?.click();
+}));
 $('generate-batch-button').addEventListener('click',async()=>{const b=$('generate-batch-button');b.disabled=true;b.textContent='Generating…';try{const r=await api('/api/admin/simulator/batch',{method:'POST',body:JSON.stringify({count:Number($('batch-count').value),period:$('batch-period').value,period_start:$('batch-period-start').value||null,payment_failure_rate:Number($('failure-rate').value),cancellation_rate:Number($('cancellation-rate').value)})});message('simulator-message',`Created ${r.created} synthetic transactions for the ${r.period} period · ${r.payment_failed} payment failures · ${r.cancelled} cancellations. Run ETL to load the new records.`);toast('Manual synthetic batch committed.');await loadDashboard();}catch(e){message('simulator-message',e.message,true);}finally{b.disabled=false;b.textContent='Generate batch';}});
 $('run-scenario-button').addEventListener('click',async()=>{const b=$('run-scenario-button');b.disabled=true;b.textContent='Running…';try{const r=await api('/api/admin/simulator/scenario',{method:'POST',body:JSON.stringify({scenario:$('scenario-select').value,volume:Number($('scenario-volume').value)})});message('simulator-message',`Scenario ${r.scenario} completed. ${r.note||r.action||''}`);await loadDashboard();}catch(e){message('simulator-message',e.message,true);}finally{b.disabled=false;b.textContent='Run scenario';}});
 
