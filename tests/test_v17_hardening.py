@@ -17,12 +17,13 @@ def test_v17_overview_exposes_separate_historical_and_live_sources(client):
     response = client.get("/api/analytics/overview")
     assert response.status_code == 200
     source_ids = {row["source_id"] for row in response.json()["sources"]}
-    assert {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC", "OLIST_HISTORICAL"} <= source_ids
+    assert source_ids == {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC"}
 
 
 def test_v17_customer_signout_control_is_present():
     script = Path("app/static/store.js").read_text(encoding="utf-8")
-    assert "customer-signout" in script
+    assert "account-label').textContent='Sign out'" in script
+    assert "You have signed out." in script
     assert "localStorage.removeItem('ai_token')" in script
     assert "localStorage.removeItem('ai_user')" in script
 

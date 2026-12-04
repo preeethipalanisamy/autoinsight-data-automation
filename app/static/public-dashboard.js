@@ -59,7 +59,9 @@ function drawCategories(rows, currency) {
 function drawQuickRead(stats, categories, workflow, currency) {
   const top = categories[0];
   const finding = !Number(stats.order_count)
-    ? 'No analytical orders are available for this source yet.'
+    ? (Number(workflow.raw_order_snapshots) > 0
+      ? 'Source snapshots are stored, but no matching analytical facts were found. Check the historical seed run and source IDs.'
+      : 'No order facts or source snapshots are currently available for this dataset.')
     : `${fmtNumber(stats.eligible_order_count)} of ${fmtNumber(stats.order_count)} orders qualify for eligible item order value. ${top ? `${top.category} currently leads recorded category value at ${fmtMoney(top.order_value,currency)}.` : ''}`;
   const recency = workflow.latest_run?.finished_at ? ` Latest source pipeline finished ${new Date(workflow.latest_run.finished_at).toLocaleString()}.` : ' No source-specific pipeline run is recorded.';
   $('quick-read').innerHTML = `<span class="quick-read-mark">↗</span><div><span class="toolbar-kicker">QUICK READ · RULE-BASED</span><h3>${esc(finding)}</h3><p>${esc(recency.trim())} These figures describe the selected source and are not causal explanations or forecasts.</p></div>`;
@@ -67,7 +69,7 @@ function drawQuickRead(stats, categories, workflow, currency) {
 function drawWorkflow(payload, stats, currency) {
   const flow = payload.workflow || {}, run = flow.latest_run;
   const name = source === 'AUTOINSIGHT_SYNTHETIC' ? 'Live simulated AutoInsight Market orders.' :
-    source === 'AUTOINSIGHT_HISTORICAL' ? 'Pre-generated synthetic historical orders.' : 'Archived Brazilian Olist historical orders.';
+    'Pre-generated synthetic historical orders.';
   $('workflow-source-copy').textContent = `${name} Currency: ${currency}. Sources remain separate.`;
   $('workflow-source-metric').textContent = fmtNumber(stats.order_count);
   $('workflow-raw-metric').textContent = fmtNumber(flow.raw_order_snapshots);
@@ -96,20 +98,19 @@ async function loadPublicDashboard() {
   try {
     const payload = await getJson(`/api/analytics/dashboard?source_id=${encodeURIComponent(source)}`);
     const stats = payload.sources.find(row => row.source_id === source) || {};
-    const currency = stats.currency_code || (source === 'OLIST_HISTORICAL' ? 'BRL' : 'INR');
+    const currency = stats.currency_code || 'INR';
     drawKpis(stats, currency, payload.workflow || {});
     drawTrends(payload.trends, currency);
     drawCategories(payload.categories, currency);
     drawQuickRead(stats, payload.categories || [], payload.workflow || {}, currency);
     drawWorkflow(payload, stats, currency);
-    $('public-source-description').textContent = source === 'OLIST_HISTORICAL'
-      ? 'Archived historical Brazilian transactions · 2016–2018 · BRL.'
-      : source === 'AUTOINSIGHT_HISTORICAL'
+    $('public-source-description').textContent = source === 'AUTOINSIGHT_HISTORICAL'
         ? 'Pre-generated synthetic historical transactions · INR · not live activity.'
         : 'Live simulated marketplace activity · INR · fictional transactions.';
-    $('public-refresh-label').textContent = payload.last_successful_refresh
-      ? `Latest successful pipeline refresh: ${new Date(payload.last_successful_refresh).toLocaleString()}`
-      : 'No successful pipeline refresh has been recorded yet.';
+    const sourceRefresh = payload.workflow?.latest_run?.finished_at;
+    $('public-refresh-label').textContent = sourceRefresh
+      ? `Latest ${source === 'AUTOINSIGHT_HISTORICAL' ? 'historical seed' : 'marketplace pipeline'} run: ${new Date(sourceRefresh).toLocaleString()}`
+      : 'No source-specific processing run has been recorded yet.';
   } catch (error) {
     $('public-kpi-grid').innerHTML = `<article class="decision-kpi kpi-coral">Analytics temporarily unavailable: ${esc(error.message)}</article>`;
     $('public-toast').textContent = error.message;
@@ -148,7 +149,7 @@ function resetReport() {
   $('report-preview').innerHTML = '<div class="report-empty"><span>✳</span><h3>Your report will appear here.</h3><p>Choose a date range and generate a source-specific summary.</p></div>';
 }
 function setDateDefaults() {
-  const end = new Date(), start = new Date(); start.setDate(start.getDate() - 29);
+  const end = new Date(), start = new Date(); start.setDate(start.getDate() - 365);
   const iso = date => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
   $('report-start').value = iso(start); $('report-end').value = iso(end);
 }

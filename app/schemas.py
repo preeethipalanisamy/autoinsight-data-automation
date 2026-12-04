@@ -51,6 +51,7 @@ class ProductCreate(BaseModel):
     seller_id: int = Field(gt=0)
     stock: int = Field(ge=0)
     image_key: str = "box"
+    fulfillment_profile: str = Field(default="standard", pattern="^(standard|fragile|bulky|made_to_order)$")
 
 
 class SimulationBatchRequest(BaseModel):
@@ -86,6 +87,7 @@ class ProductUpdate(BaseModel):
     category_id: int | None = Field(default=None, gt=0)
     seller_id: int | None = Field(default=None, gt=0)
     is_active: bool | None = None
+    fulfillment_profile: str | None = Field(default=None, pattern="^(standard|fragile|bulky|made_to_order)$")
 
 
 class SellerCreate(BaseModel):
@@ -93,6 +95,7 @@ class SellerCreate(BaseModel):
     seller_name: str = Field(min_length=2, max_length=120)
     city: str = Field(min_length=2, max_length=100)
     state: str = Field(min_length=2, max_length=80)
+    fulfillment_profile: str = Field(default="standard", pattern="^(express|standard|economy)$")
 
 
 class SellerUpdate(BaseModel):
@@ -100,6 +103,7 @@ class SellerUpdate(BaseModel):
     city: str | None = Field(default=None, min_length=2, max_length=100)
     state: str | None = Field(default=None, min_length=2, max_length=80)
     is_active: bool | None = None
+    fulfillment_profile: str | None = Field(default=None, pattern="^(express|standard|economy)$")
 
 
 class CustomerStatusUpdate(BaseModel):

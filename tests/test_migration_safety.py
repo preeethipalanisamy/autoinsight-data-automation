@@ -14,7 +14,7 @@ def test_empty_database_upgrades_to_alembic_head(tmp_path):
         assert {"scheduled_transaction_config", "scheduled_transaction_runs", "olist_source_archives"}.issubset(tables)
         with engine.connect() as connection:
             revision = connection.scalar(text("SELECT version_num FROM alembic_version"))
-        assert revision == "20261203_01"
+        assert revision == "20261204_01"
     finally:
         engine.dispose()
 
@@ -32,7 +32,7 @@ def test_matching_legacy_create_all_schema_is_adopted_without_recreating_tables(
             kept = connection.scalar(text("SELECT name FROM categories WHERE slug='keep-me'"))
             revision = connection.scalar(text("SELECT version_num FROM alembic_version"))
         assert kept == "Keep Me"
-        assert revision == "20261203_01"
+        assert revision == "20261204_01"
     finally:
         engine.dispose()
 

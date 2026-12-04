@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models import AnalyticsOrderFact, DataQualityIssue, PipelineRun
 
-SUPPORTED_SOURCES = {"AUTOINSIGHT_HISTORICAL": "INR", "AUTOINSIGHT_SYNTHETIC": "INR", "OLIST_HISTORICAL": "BRL"}
+SUPPORTED_SOURCES = {"AUTOINSIGHT_HISTORICAL": "INR", "AUTOINSIGHT_SYNTHETIC": "INR"}
 EXCLUDED_STATUSES = {"cancelled", "canceled", "payment_failed"}
 
 
@@ -98,7 +98,7 @@ def build_business_report(db: Session, source_id: str, start_date: date, end_dat
         DataQualityIssue.created_at < end_exclusive
     )) or 0)
     run_type = {"AUTOINSIGHT_HISTORICAL": "synthetic_history_seed",
-                "AUTOINSIGHT_SYNTHETIC": "incremental", "OLIST_HISTORICAL": "olist_historical"}[source_id]
+                "AUTOINSIGHT_SYNTHETIC": "incremental"}[source_id]
     run_rows = db.execute(select(PipelineRun.status, func.count(PipelineRun.id))
         .where(PipelineRun.run_type == run_type,
                PipelineRun.started_at >= start_dt, PipelineRun.started_at < end_exclusive)

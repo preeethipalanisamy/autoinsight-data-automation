@@ -28,7 +28,7 @@ def _fact(source, order_id, customer, status, value, month, categories):
     )
 
 
-def test_source_kpis_and_currency_metadata_reconcile():
+def test_active_source_kpis_reconcile_without_exposing_archived_olist_source():
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     try:
@@ -54,7 +54,6 @@ def test_source_kpis_and_currency_metadata_reconcile():
 
             report = {row["source_id"]: row for row in overview(db)["sources"]}
             synthetic = report["AUTOINSIGHT_SYNTHETIC"]
-            olist = report["OLIST_HISTORICAL"]
 
             assert synthetic["currency_code"] == "INR"
             assert synthetic["value_basis"] == "eligible_item_order_value"
@@ -66,12 +65,7 @@ def test_source_kpis_and_currency_metadata_reconcile():
             assert synthetic["cancelled_orders"] == 2
             assert synthetic["cancellation_rate"] == 40.0
 
-            assert olist["currency_code"] == "BRL"
-            assert olist["order_count"] == 2
-            assert olist["eligible_order_count"] == 1
-            assert olist["order_value"] == 1000
-            assert olist["unique_customers"] == 2
-            assert olist["cancellation_rate"] == 50.0
+            assert "OLIST_HISTORICAL" not in report
 
             monthly = trends(db, "AUTOINSIGHT_SYNTHETIC")
             assert monthly["orders"] == [5]
@@ -92,8 +86,7 @@ def test_empty_source_overview_still_exposes_currency_metadata():
         with Session(engine) as db:
             report = {row["source_id"]: row for row in overview(db)["sources"]}
             assert report["AUTOINSIGHT_SYNTHETIC"]["currency_code"] == "INR"
-            assert report["OLIST_HISTORICAL"]["currency_code"] == "BRL"
-            assert report["OLIST_HISTORICAL"]["value_basis"] == "eligible_item_order_value"
+            assert set(report) == {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC"}
     finally:
         engine.dispose()
 

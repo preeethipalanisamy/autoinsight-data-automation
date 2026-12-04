@@ -11,7 +11,7 @@ from app.services.monitoring import evaluate_monitoring_alerts
 def overview(db: Session) -> dict:
     result = []
     excluded = ("cancelled", "canceled", "payment_failed")
-    for source in ("AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC", "OLIST_HISTORICAL"):
+    for source in ("AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC"):
         row = db.execute(select(
             func.count(AnalyticsOrderFact.id),
             func.sum(case((AnalyticsOrderFact.order_status.not_in(excluded), 1), else_=0)),
@@ -20,7 +20,7 @@ def overview(db: Session) -> dict:
             func.sum(case((AnalyticsOrderFact.order_status.in_(("cancelled", "canceled")), 1), else_=0)),
         ).where(AnalyticsOrderFact.source_id == source)).one()
         count, eligible, value, customers, cancelled = (int(row[0] or 0), int(row[1] or 0), float(row[2] or 0), int(row[3] or 0), int(row[4] or 0))
-        result.append({"source_id": source, "currency_code": "BRL" if source == "OLIST_HISTORICAL" else "INR",
+        result.append({"source_id": source, "currency_code": "INR",
             "value_basis": "eligible_item_order_value", "order_count": count, "eligible_order_count": eligible,
             "order_value": round(value, 2), "average_order_value": round(value / eligible, 2) if eligible else 0,
             "unique_customers": customers, "cancelled_orders": cancelled,
@@ -31,7 +31,7 @@ def overview(db: Session) -> dict:
     latest = db.scalar(select(PipelineRun).where(PipelineRun.status == "success").order_by(PipelineRun.finished_at.desc()).limit(1))
     return {"sources": result, "operational_order_count": operational_orders, "active_sku_count": active_skus,
         "low_stock_sku_count": low_stock, "last_successful_refresh": latest.finished_at.isoformat() if latest and latest.finished_at else None,
-        "data_note": "AutoInsight historical records are synthetic simulations; marketplace records are live simulated activity. Olist is retained only as a legacy archive and is not part of the active V17 workflow."}
+        "data_note": "Historical simulation records are synthetic; marketplace records are simulated customer activity. The two sources are reported separately."}
 
 
 def public_workflow_summary(db: Session, source_id: str) -> dict:
@@ -67,7 +67,6 @@ def public_workflow_summary(db: Session, source_id: str) -> dict:
     run_type = {
         "AUTOINSIGHT_SYNTHETIC": "incremental",
         "AUTOINSIGHT_HISTORICAL": "synthetic_history_seed",
-        "OLIST_HISTORICAL": "olist_historical",
     }[source_id]
     latest = db.scalar(select(PipelineRun).where(PipelineRun.run_type == run_type)
                        .order_by(PipelineRun.started_at.desc()).limit(1))

@@ -37,6 +37,7 @@ class Seller(Base):
     city: Mapped[str] = mapped_column(String(100))
     state: Mapped[str] = mapped_column(String(80))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    fulfillment_profile: Mapped[str] = mapped_column(String(20), default="standard", server_default="standard")
     products: Mapped[list["Product"]] = relationship(back_populates="seller")
 
 
@@ -60,6 +61,7 @@ class Product(Base):
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"))
     seller_id: Mapped[int] = mapped_column(ForeignKey("sellers.id"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    fulfillment_profile: Mapped[str] = mapped_column(String(20), default="standard", server_default="standard")
     category: Mapped[Category] = relationship(back_populates="products")
     seller: Mapped[Seller] = relationship(back_populates="products")
     inventory: Mapped["Inventory"] = relationship(back_populates="product", uselist=False)
@@ -86,6 +88,7 @@ class Order(Base):
     idempotency_key: Mapped[str | None] = mapped_column(String(100), unique=True, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow, index=True)
+    lifecycle_due_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True, index=True)
     customer: Mapped[Customer] = relationship(back_populates="orders")
     items: Mapped[list["OrderItem"]] = relationship(back_populates="order", cascade="all, delete-orphan")
     payments: Mapped[list["Payment"]] = relationship(back_populates="order", cascade="all, delete-orphan")

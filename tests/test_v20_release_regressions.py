@@ -39,10 +39,14 @@ def test_admin_workspace_is_marketplace_operations_only():
 def test_order_lifecycle_is_opt_in_bounded_and_has_activation_boundary():
     config = (ROOT / "app/core/config.py").read_text(encoding="utf-8")
     service = (ROOT / "app/services/order_lifecycle.py").read_text(encoding="utf-8")
+    marketplace = (ROOT / "app/services/marketplace.py").read_text(encoding="utf-8")
     main = (ROOT / "app/main.py").read_text(encoding="utf-8")
     assert 'ORDER_LIFECYCLE_ENABLED", "false"' in config
     assert "ORDER_LIFECYCLE_MIN_ORDER_ID" in config
-    assert ".limit(max(1, min(limit, 40)))" in service
+    assert ".limit(max(1, min(int(limit), 40)))" in service
+    assert "Order.lifecycle_due_at <= current" in service
+    assert "Order.lifecycle_due_at.is_not(None)" in service
+    assert "fulfillment_profile" in marketplace
     assert "Order.id > int(min_order_id)" in service
     assert '"/api/scheduler/order-lifecycle"' in main
     assert "verify_qstash_signature" in main
@@ -74,7 +78,7 @@ def test_lifecycle_advances_only_orders_after_explicit_order_id_boundary():
         db.add(product); db.flush()
         db.add(Inventory(product_id=product.id, quantity_available=10, reorder_level=1))
         old_order = Order(order_code="V20-OLD", customer_id=customer.id, status="paid", total_amount=Decimal("10.00"), created_at=now-timedelta(hours=1), updated_at=now-timedelta(hours=1))
-        new_order = Order(order_code="V20-NEW", customer_id=customer.id, status="paid", total_amount=Decimal("10.00"), created_at=now-timedelta(minutes=10), updated_at=now-timedelta(minutes=10))
+        new_order = Order(order_code="V20-NEW", customer_id=customer.id, status="paid", total_amount=Decimal("10.00"), created_at=now-timedelta(minutes=10), updated_at=now-timedelta(minutes=10), lifecycle_due_at=now-timedelta(minutes=1))
         db.add_all([old_order, new_order]); db.flush()
         db.add_all([OrderItem(order_id=old_order.id, product_id=product.id, quantity=1, unit_price=Decimal("10.00"), line_total=Decimal("10.00")), OrderItem(order_id=new_order.id, product_id=product.id, quantity=1, unit_price=Decimal("10.00"), line_total=Decimal("10.00"))])
         db.commit()

@@ -12,6 +12,15 @@ from app.models import Category, Customer, Inventory, Product, Seller
 
 fake = Faker("en_IN")
 
+
+def _handling_profile(name: str) -> str:
+    value = name.casefold()
+    if "headphone" in value or "watch" in value:
+        return "fragile"
+    if any(term in value for term in ("speaker", "cookware", "bedsheet")):
+        return "bulky"
+    return "standard"
+
 CATEGORY_DATA = [
     ("electronics", "Electronics", "Devices and accessories for everyday work and life", "monitor"),
     ("fashion", "Fashion", "Wardrobe essentials and contemporary style", "shirt"),
@@ -52,7 +61,9 @@ def seed_database(db: Session) -> None:
     if db.scalar(select(Seller.id).limit(1)) is None:
         seller_names = ["Northstar Retail Co.", "Everyday Goods Studio", "Urban Nest Sellers", "Brightline Commerce", "Field & Form Market", "Paperplane Books", "Motion Supply House", "Wellbeing Collective"]
         cities = [("Bengaluru", "Karnataka"), ("Chennai", "Tamil Nadu"), ("Pune", "Maharashtra"), ("Hyderabad", "Telangana"), ("Kochi", "Kerala"), ("Jaipur", "Rajasthan"), ("Delhi", "Delhi"), ("Coimbatore", "Tamil Nadu")]
-        db.add_all([Seller(seller_code=f"SEL-{i+1:04d}", seller_name=n, city=cities[i][0], state=cities[i][1]) for i, n in enumerate(seller_names)])
+        service_profiles = ["express", "standard", "economy", "express", "standard", "express", "standard", "economy"]
+        db.add_all([Seller(seller_code=f"SEL-{i+1:04d}", seller_name=n, city=cities[i][0], state=cities[i][1],
+                           fulfillment_profile=service_profiles[i]) for i, n in enumerate(seller_names)])
         db.flush()
     sellers = db.scalars(select(Seller).order_by(Seller.id)).all()
 
@@ -61,7 +72,7 @@ def seed_database(db: Session) -> None:
             seller = sellers[i % len(sellers)]
             product = Product(sku=f"AUTO-{i+1:04d}", name=name, description=desc,
                               price=price, image_key=image, category_id=categories[slug].id,
-                              seller_id=seller.id)
+                              seller_id=seller.id, fulfillment_profile=_handling_profile(name))
             db.add(product)
             db.flush()
             db.add(Inventory(product_id=product.id, quantity_available=35 + (i * 7) % 90,
@@ -73,7 +84,8 @@ def seed_database(db: Session) -> None:
             product = Product(sku=f"AUTO-{i:04d}", name=f"{name} — Edition {i-18}",
                               description=desc, price=round(price * (0.85 + (i % 6) * 0.07), 2),
                               image_key=image, category_id=categories[slug].id,
-                              seller_id=sellers[i % len(sellers)].id)
+                              seller_id=sellers[i % len(sellers)].id,
+                              fulfillment_profile=_handling_profile(name))
             db.add(product)
             db.flush()
             db.add(Inventory(product_id=product.id, quantity_available=20 + (i * 11) % 100,

@@ -29,7 +29,7 @@ def test_data_sources_are_separate(client, customer_token, admin_token):
     overview=client.get('/api/analytics/overview').json()
     sources={x['source_id']:x['order_count'] for x in overview['sources']}
     assert sources['AUTOINSIGHT_SYNTHETIC'] == 1
-    assert sources['OLIST_HISTORICAL'] == 0
+    assert 'OLIST_HISTORICAL' not in sources
 
 
 def test_scenario_incidents_are_captured(client, admin_token, customer_token):

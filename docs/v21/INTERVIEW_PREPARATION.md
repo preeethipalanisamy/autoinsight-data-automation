@@ -2,7 +2,7 @@
 
 ## What changed in V21?
 
-V21 refreshes the marketplace storefront, makes Data to Decisions the public home for the analyst workflow, and focuses admin on operating the fictional marketplace and triggering bounded data processing. The workflow view explains data stages and shows source-specific counts, run outcomes and reconciliation without exposing raw order records.
+V21.1 refreshes the marketplace storefront, makes Data to Decisions the public home for the analyst workflow, and focuses admin on operating the fictional marketplace and triggering bounded data processing. The public analytics area offers live simulated activity and a one-year historical simulation; archived Olist is not selectable. The workflow view shows source-specific counts, run outcomes and reconciliation without exposing raw order records.
 
 ## Why separate public analytics from admin operations?
 
@@ -14,7 +14,9 @@ The API returns SQL counts for raw order snapshots, analytical facts, unmatched 
 
 ## How are reports constrained?
 
-Reports are generated for one source and a date interval no longer than 366 days. KPI totals, month buckets and category totals are grouped in SQL. The CSV is created on demand; no report table or history is persisted. Eligible item order value is not represented as accounting revenue or profit.
+Reports default to a one-year window so the historical simulation appears without a manual date adjustment. They process one source and at most 366 calendar days. KPI totals, month buckets and category totals are grouped in SQL. The CSV is created on demand; no report table or history is persisted. Eligible item order value is not represented as accounting revenue or profit.
+
+Order fulfilment is a bounded simulation. Paid orders receive a due timestamp based on the selected seller's service profile and each product's handling profile, category and quantity. The signed QStash endpoint advances only due orders, with a maximum of 40 per request. This models seller-specific preparation and product-specific handling, not real carrier timing or address-based routing. The endpoint remains opt-in; deployment settings and the QStash schedule need to be configured and verified separately.
 
 ## How does the admin area respect Neon and Render limits?
 

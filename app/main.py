@@ -51,6 +51,7 @@ def _product_dict(p: Product) -> dict:
             "category": p.category.name if p.category else "Other",
             "category_slug": p.category.slug if p.category else "other",
             "seller": p.seller.seller_name if p.seller else "Marketplace seller",
+            "fulfillment_profile": p.fulfillment_profile,
             "stock": p.inventory.quantity_available if p.inventory else 0,
             "reorder_level": p.inventory.reorder_level if p.inventory else 0,
             "low_stock": bool(p.inventory and p.inventory.quantity_available <= p.inventory.reorder_level),
@@ -60,6 +61,7 @@ def _product_dict(p: Product) -> dict:
 def _order_dict(order: Order) -> dict:
     return {"id": order.id, "order_code": order.order_code, "status": order.status,
             "total_amount": float(order.total_amount), "created_at": order.created_at.isoformat(),
+            "lifecycle_due_at": order.lifecycle_due_at.isoformat() if order.lifecycle_due_at else None,
             "items": [{"product_id": x.product_id, "product_name": x.product.name if x.product else "Product",
                        "quantity": x.quantity, "unit_price": float(x.unit_price), "line_total": float(x.line_total)}
                       for x in order.items],
@@ -260,7 +262,7 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
     def analytics_dashboard(source_id: str = Query("AUTOINSIGHT_HISTORICAL"),
                             response: Response = None, db: Session = Depends(get_db)):
         """Single compact public-dashboard payload with a short HTTP cache lifetime."""
-        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC", "OLIST_HISTORICAL"}:
+        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC"}:
             raise HTTPException(status_code=422, detail="Unknown data source")
         payload = overview(db)
         payload["trends"] = trends(db, source_id)
@@ -277,7 +279,7 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
                                end_date: date | None = Query(None),
                                db: Session = Depends(get_db)):
         report_end = end_date or date.today()
-        report_start = start_date or (report_end - timedelta(days=29))
+        report_start = start_date or (report_end - timedelta(days=365))
         if (report_end - report_start).days > 365:
             raise HTTPException(status_code=422, detail="Report range cannot exceed 366 days.")
         try:
@@ -291,7 +293,7 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
                                    end_date: date | None = Query(None),
                                    db: Session = Depends(get_db)):
         report_end = end_date or date.today()
-        report_start = start_date or (report_end - timedelta(days=29))
+        report_start = start_date or (report_end - timedelta(days=365))
         if (report_end - report_start).days > 365:
             raise HTTPException(status_code=422, detail="Report range cannot exceed 366 days.")
         try:
@@ -309,13 +311,13 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
 
     @app.get("/api/analytics/trends")
     def analytics_trends(source_id: str = "AUTOINSIGHT_SYNTHETIC", db: Session = Depends(get_db)):
-        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC", "OLIST_HISTORICAL"}:
+        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC"}:
             raise HTTPException(status_code=422, detail="Unknown data source")
         return trends(db, source_id)
 
     @app.get("/api/analytics/categories")
     def analytics_categories(source_id: str = "AUTOINSIGHT_SYNTHETIC", db: Session = Depends(get_db)):
-        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC", "OLIST_HISTORICAL"}:
+        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC"}:
             raise HTTPException(status_code=422, detail="Unknown data source")
         return category_performance(db, source_id)
 
@@ -445,7 +447,7 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
     @app.get("/api/admin/dashboard")
     def admin_dashboard_payload(source_id: str = Query("AUTOINSIGHT_SYNTHETIC"),
                                 _: Customer = Depends(require_admin), db: Session = Depends(get_db)):
-        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC", "OLIST_HISTORICAL"}:
+        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC"}:
             raise HTTPException(status_code=422, detail="Unknown data source")
         result = overview(db)
         result["trends"] = trends(db, source_id)
@@ -615,7 +617,8 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
     def admin_sellers(_: Customer = Depends(require_admin), db: Session = Depends(get_db)):
         rows = db.scalars(select(Seller).order_by(Seller.seller_name)).all()
         return [{"id": x.id, "seller_code": x.seller_code, "seller_name": x.seller_name,
-                 "city": x.city, "state": x.state, "is_active": x.is_active} for x in rows]
+                 "city": x.city, "state": x.state, "is_active": x.is_active,
+                 "fulfillment_profile": x.fulfillment_profile} for x in rows]
 
     @app.get("/api/admin/orders")
     def admin_orders(_: Customer = Depends(require_admin), db: Session = Depends(get_db)):
@@ -685,7 +688,7 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
             setattr(seller, key, value)
         db.commit()
         return {"id": seller.id, "seller_code": seller.seller_code, "seller_name": seller.seller_name,
-                "is_active": seller.is_active}
+                "is_active": seller.is_active, "fulfillment_profile": seller.fulfillment_profile}
 
     @app.patch("/api/admin/customers/{customer_id}/status")
     def update_customer_status(customer_id: int, payload: CustomerStatusUpdate,
@@ -719,7 +722,8 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
             raise HTTPException(status_code=422, detail="A valid category and seller are required")
         product = Product(sku=payload.sku, name=payload.name, description=payload.description,
                           price=payload.price, image_key=payload.image_key,
-                          category_id=payload.category_id, seller_id=payload.seller_id)
+                          category_id=payload.category_id, seller_id=payload.seller_id,
+                          fulfillment_profile=payload.fulfillment_profile)
         db.add(product); db.flush()
         db.add(Inventory(product_id=product.id, quantity_available=payload.stock))
         db.commit(); db.refresh(product)

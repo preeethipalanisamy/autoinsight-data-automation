@@ -25,6 +25,12 @@ services:
         sync: false
       - key: QSTASH_DESTINATION_URL
         sync: false
+      - key: ORDER_LIFECYCLE_ENABLED
+        value: "false"
+      - key: ORDER_LIFECYCLE_MIN_ORDER_ID
+        value: "0"
+      - key: ORDER_LIFECYCLE_DESTINATION_URL
+        sync: false
       - key: SCHEDULER_TIMEZONE
         value: Asia/Kolkata
       - key: ENABLE_IN_PROCESS_SCHEDULER
