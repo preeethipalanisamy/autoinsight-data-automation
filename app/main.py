@@ -26,7 +26,9 @@ from app.schemas import (CheckoutRequest, InventoryUpdate, LoginRequest, Product
                          RegisterRequest, ScenarioRequest, SimulationBatchRequest, SimulationConfigRequest,
                          ProductUpdate, SellerCreate, SellerUpdate, CustomerStatusUpdate,
                          ScheduledTransactionConfigRequest)
-from app.services.analytics import analyst_briefing, category_performance, operations, overview, profile_operational_data, trends
+from app.services.analytics import (analyst_briefing, category_performance, marketplace_admin_summary,
+                                   operations, overview, profile_operational_data,
+                                   public_workflow_summary, trends)
 from app.services.marketplace import (advance_order_lifecycle, cancel_order, create_order,
                                       make_simulated_order)
 from app.services.order_lifecycle import process_due_order_lifecycle
@@ -263,10 +265,43 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
         payload = overview(db)
         payload["trends"] = trends(db, source_id)
         payload["categories"] = category_performance(db, source_id)
+        payload["workflow"] = public_workflow_summary(db, source_id)
         if response is not None:
             response.headers["Cache-Control"] = "public, max-age=45, stale-while-revalidate=30"
             response.headers["Vary"] = "Accept-Encoding"
         return payload
+
+    @app.get("/api/analytics/reports/business")
+    def public_business_report(source_id: str = Query("AUTOINSIGHT_SYNTHETIC"),
+                               start_date: date | None = Query(None),
+                               end_date: date | None = Query(None),
+                               db: Session = Depends(get_db)):
+        report_end = end_date or date.today()
+        report_start = start_date or (report_end - timedelta(days=29))
+        if (report_end - report_start).days > 365:
+            raise HTTPException(status_code=422, detail="Report range cannot exceed 366 days.")
+        try:
+            return build_business_report(db, source_id, report_start, report_end)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get("/api/analytics/reports/business.csv")
+    def public_business_report_csv(source_id: str = Query("AUTOINSIGHT_SYNTHETIC"),
+                                   start_date: date | None = Query(None),
+                                   end_date: date | None = Query(None),
+                                   db: Session = Depends(get_db)):
+        report_end = end_date or date.today()
+        report_start = start_date or (report_end - timedelta(days=29))
+        if (report_end - report_start).days > 365:
+            raise HTTPException(status_code=422, detail="Report range cannot exceed 366 days.")
+        try:
+            report = build_business_report(db, source_id, report_start, report_end)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        filename = f"autoinsight_business_report_{source_id.lower()}_{report_start}_{report_end}.csv"
+        return Response(content=business_report_csv(report), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{filename}"',
+                                 "Cache-Control": "no-store"})
 
     @app.get("/api/analytics/overview")
     def analytics_overview(db: Session = Depends(get_db)):
@@ -402,6 +437,10 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
         data = operations(db)
         data["simulator"] = runtime.status()
         return data
+
+    @app.get("/api/admin/marketplace/summary")
+    def admin_marketplace_summary(_: Customer = Depends(require_admin), db: Session = Depends(get_db)):
+        return marketplace_admin_summary(db)
 
     @app.get("/api/admin/dashboard")
     def admin_dashboard_payload(source_id: str = Query("AUTOINSIGHT_SYNTHETIC"),

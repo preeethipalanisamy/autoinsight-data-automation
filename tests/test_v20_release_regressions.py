@@ -24,13 +24,16 @@ def test_storefront_modal_close_supports_escape_and_explicit_close():
     assert "closeLayers();" in source
 
 
-def test_admin_management_is_separate_workspace_from_analytics():
+def test_admin_workspace_is_marketplace_operations_only():
     markup = (ROOT / "app/static/dashboard.html").read_text(encoding="utf-8")
     script = (ROOT / "app/static/dashboard.js").read_text(encoding="utf-8")
-    assert 'id="analytics-workspace"' in markup
-    assert 'id="management-workspace"' in markup
-    assert "data-workspace-tab" in markup
-    assert "selected!=='management'" in script
+    assert 'id="marketplace-overview-grid"' in markup
+    assert 'id="management-content"' in markup
+    assert "data-admin-tab" in markup
+    assert 'id="generate-batch-button"' in markup
+    assert 'id="run-pipeline-button"' in markup
+    assert "data-analytics-view" not in markup
+    assert "drawStudio" not in script
 
 
 def test_order_lifecycle_is_opt_in_bounded_and_has_activation_boundary():

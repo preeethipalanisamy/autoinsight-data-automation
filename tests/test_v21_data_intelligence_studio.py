@@ -3,40 +3,57 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_data_intelligence_studio_exposes_governed_analyst_workflow():
-    markup = (ROOT / "app/static/dashboard.html").read_text(encoding="utf-8")
-    script = (ROOT / "app/static/dashboard.js").read_text(encoding="utf-8")
-    for action in ("Profile", "Prepare & validate", "Inspect quality & lineage", "Analyze & share"):
+def test_public_data_to_decisions_shows_end_to_end_workflow():
+    markup = (ROOT / "app/static/public-dashboard.html").read_text(encoding="utf-8")
+    script = (ROOT / "app/static/public-dashboard.js").read_text(encoding="utf-8")
+    for action in ("At a glance", "Data workflow", "Reports & findings", "Collect & stage", "Clean & prepare", "Validate & trace"):
         assert action in markup
-    assert 'data-analytics-tab="studio"' in markup
-    assert 'id="studio-run-pipeline"' in markup
-    assert "function drawStudio(bundle)" in script
-    assert "bundle.data_profile" in script
-    assert "bundle.operations" in script
-    assert "api('/api/admin/pipeline/run'" in script
-    assert "data-studio-action" in script
+    assert 'id="workflow-raw-metric"' in markup
+    assert 'id="workflow-coverage-metric"' in markup
+    assert "drawWorkflow(payload, stats, currency)" in script
+    assert "api/analytics/reports/business" in script
+    assert "/api/admin/" not in script
 
 
-def test_studio_uses_existing_bounded_and_compact_workflows():
+def test_admin_is_operational_only_and_uses_bounded_compact_requests():
     markup = (ROOT / "app/static/dashboard.html").read_text(encoding="utf-8")
     script = (ROOT / "app/static/dashboard.js").read_text(encoding="utf-8")
     pipeline = (ROOT / "app/services/pipeline.py").read_text(encoding="utf-8")
     main = (ROOT / "app/main.py").read_text(encoding="utf-8")
     assert ".limit(100)" in pipeline
     assert "last_cursor" in pipeline
-    assert '"/api/admin/dashboard"' in main
-    assert 'result["data_profile"] = profile_operational_data(db)' in main
-    assert 'result["operations"] = operations(db)' in main
-    assert "refreshes reuse the compact admin dashboard response" in markup
-    assert "drawStudio(bundle)" in script
-    assert script.count("setInterval(") == 1
-    assert "},120000);" in script
+    assert "/api/admin/marketplace/summary" in script
+    assert "id=\"run-pipeline-button\"" in markup
+    assert "id=\"generate-batch-button\"" in markup
+    assert "data-admin-tab=\"orders\"" in markup
+    assert "data-admin-tab=\"sellers\"" in markup
+    assert "data-admin-tab=\"customers\"" in markup
+    assert "analytics-workspace" not in markup
+    assert "Data Intelligence Studio" not in markup
+    assert "drawStudio" not in script
+    assert "setInterval(" not in script
+    assert "def admin_marketplace_summary" in main
 
 
-def test_studio_report_state_is_traceable_and_not_persisted():
-    markup = (ROOT / "app/static/dashboard.html").read_text(encoding="utf-8")
-    script = (ROOT / "app/static/dashboard.js").read_text(encoding="utf-8")
-    assert "Report runs on request; no report history is stored." in script
-    assert "currentBusinessReport.period.start_date" in script
-    assert "Build business report" in markup
-    assert "Download CSV" in markup
+def test_public_report_uses_sql_aggregates_and_bounded_date_range(client):
+    report = client.get("/api/analytics/reports/business?source_id=AUTOINSIGHT_SYNTHETIC&start_date=2026-11-01&end_date=2026-11-30")
+    assert report.status_code == 200, report.text
+    assert report.json()["kpis"]["orders"] == 0
+    csv_response = client.get("/api/analytics/reports/business.csv?source_id=AUTOINSIGHT_SYNTHETIC&start_date=2026-11-01&end_date=2026-11-30")
+    assert csv_response.status_code == 200
+    assert "AUTOINSIGHT_SYNTHETIC" in csv_response.text
+    too_wide = client.get("/api/analytics/reports/business?source_id=AUTOINSIGHT_SYNTHETIC&start_date=2024-01-01&end_date=2026-12-31")
+    assert too_wide.status_code == 422
+
+
+def test_public_dashboard_workflow_is_aggregate_only(client, admin_token):
+    payload = client.get("/api/analytics/dashboard?source_id=AUTOINSIGHT_HISTORICAL").json()
+    flow = payload["workflow"]
+    assert flow["source_id"] == "AUTOINSIGHT_HISTORICAL"
+    assert {"raw_order_snapshots", "analytics_facts", "snapshot_coverage_pct", "recorded_quality_issue_events", "latest_run"} <= flow.keys()
+    assert "quality_issues" not in flow
+    assert "record_key" not in str(flow)
+    assert client.get("/api/admin/marketplace/summary").status_code == 401
+    summary = client.get("/api/admin/marketplace/summary", headers={"Authorization": f"Bearer {admin_token}"})
+    assert summary.status_code == 200
+    assert {"orders", "open_orders", "active_sellers", "active_customers", "active_products", "low_stock_products"} <= summary.json().keys()

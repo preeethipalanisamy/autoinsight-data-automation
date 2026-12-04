@@ -9,12 +9,15 @@ def test_public_dashboard_is_read_only_and_admin_has_separate_route(client):
     public_page = client.get("/dashboard")
     admin_page = client.get("/admin")
     assert public_page.status_code == status.HTTP_200_OK
-    assert "Public Analytics" in public_page.text
+    assert "Data to Decisions" in public_page.text
+    assert "Data workflow" in public_page.text
+    assert "Reports & findings" in public_page.text
     assert "public-dashboard.js" in public_page.text
     assert "admin-login-form" not in public_page.text
     assert admin_page.status_code == status.HTTP_200_OK
     assert "admin-login-form" in admin_page.text
-    assert "Administrator Console" in admin_page.text
+    assert "Marketplace Admin" in admin_page.text
+    assert "Data to Decisions" in admin_page.text
 
 
 def test_public_dashboard_apis_need_no_credentials_but_admin_apis_still_do(client):

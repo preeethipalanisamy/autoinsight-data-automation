@@ -2,23 +2,23 @@
 
 ## Local validation
 
-The following local checks were run before opening the pull request:
+The following checks were run on the packaged V21 source:
 
-- `python -m pytest tests/test_v21_data_intelligence_studio.py tests/test_v20_release_regressions.py tests/test_v18_network_efficiency.py` — **14 passed** (one Starlette/AnyIO deprecation warning).
-- `python -m compileall -q app scripts migrations` — passed.
-- `node --check` for `dashboard.js`, `store.js`, `product.js` and `public-dashboard.js` — passed.
+- `python -m pytest tests/test_v21_data_intelligence_studio.py tests/test_business_reporting.py tests/test_api_integration.py tests/test_public_admin_split.py tests/test_v20_release_regressions.py tests/test_v18_network_efficiency.py` — **28 passed** with one Starlette/AnyIO deprecation warning (152.61 seconds).
+- `python -m compileall -q app tests` — passed.
+- `node --check app/static/dashboard.js` and `node --check app/static/public-dashboard.js` — passed.
 - `git diff --check` — passed.
 
-The Studio source checks confirm it consumes the combined administrator payload, exposes the bounded pipeline action, reuses the current profile and issue summaries, and creates reports only on request. Existing V18 tests cover aggregate dashboard payloads and the cached public response. These checks do not prove live database egress or hosted process memory.
+The tests cover the public data workflow and report endpoints, admin authorization and operational scope, report aggregation, API integration, public/admin separation, release regressions, and existing network-efficiency safeguards. The checks do not measure live database egress or hosted process memory.
 
 ## Resource-oriented review
 
-- Synthetic pipeline page size remains 100 records per execution with the timestamp/ID watermark.
-- Studio refresh does not add API requests beyond the existing administrator dashboard refresh and serialized marketplace management fetches.
-- No browser polling timer, server worker, new dependency, materialized report table or schema migration was introduced.
-- Trend, category, overview, profile and lineage calculations continue to use the existing compact SQL queries and grouped results.
-- Full historical Olist ingestion remains dataframe-based and is not a safe way to repeatedly refresh large source files on a 512 MB service without additional bounded processing work.
+- Synthetic pipeline execution remains capped at 100 records per run.
+- The Data to Decisions screen uses the existing compact dashboard payload and aggregate workflow counts. Detailed reports are requested on demand and use grouped SQL results rather than loading the full analytical fact history into application memory.
+- Marketplace admin requests a compact aggregate summary and loads one management tab at a time. The page does not add a recurring polling timer.
+- No paid service, new dependency, background worker, report persistence table, or schema migration was introduced.
+- Full historical Olist ingestion remains dataframe-based; repeated large historical imports should be avoided on a 512 MB service without additional bounded processing work.
 
 ## Deployment checks not performed locally
 
-No Render deployment, Neon connection, database migration, live browser session, real database-transfer measurement or Render RSS measurement is represented as completed. After a separate deployment, verify `/health`, `/ready`, administrator login, a single Studio refresh, one bounded pipeline execution, report CSV download, Neon network transfer, and Render memory under representative load.
+No Render deployment, Neon connection, live browser session, hosted resource measurement, or production verification was performed. After deploying separately, verify health endpoints, administrator login, one public workflow refresh, one bounded pipeline execution, report CSV download, Neon transfer, and Render memory under representative load.

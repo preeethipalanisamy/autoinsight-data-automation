@@ -2,28 +2,28 @@
 
 ## What changed in V21?
 
-V21 adds a guided Data Intelligence Studio to the existing administrator experience. It brings together operational SQL profiling, incremental preparation, quality and lineage review, and source-specific reporting. The studio orchestrates current capabilities instead of duplicating storage or creating a separate ETL path.
+V21 refreshes the marketplace storefront, makes Data to Decisions the public home for the analyst workflow, and focuses admin on operating the fictional marketplace and triggering bounded data processing. The workflow view explains data stages and shows source-specific counts, run outcomes and reconciliation without exposing raw order records.
 
-## Why keep the workflow manual?
+## Why separate public analytics from admin operations?
 
-Render Free services can sleep and the database has a constrained network-transfer allowance. A user-triggered bounded batch is predictable and visible. V21 adds no always-on worker or polling loop.
+The portfolio should let a recruiter or reviewer understand the analytical workflow without an administrator login. Admin remains the control plane for marketplace records, manual synthetic batches and incremental pipeline runs. The public view has no write controls, customer details or quality-issue record keys.
 
-## How does the incremental pipeline avoid a full historical reread?
+## How does the public workflow show data lineage safely?
 
-The synthetic order pipeline uses a composite `(updated_at, id)` watermark, retrieves at most 100 orders in one invocation, and reconciles missing raw snapshots or analytical facts. Later runs resume from the cursor while repairing missing governed-layer rows.
+The API returns SQL counts for raw order snapshots, analytical facts, unmatched records, coverage and historical issue events. It returns a small latest-run summary for the selected source. It never sends fact rows or issue record keys to the browser. The lineage claim is limited to source order snapshots, not every input field.
 
-## How does the Studio keep database traffic bounded?
+## How are reports constrained?
 
-It reuses one combined admin-dashboard response containing SQL aggregate analytics, operational profiling, pipeline history, quality summary and lineage. The browser does not fetch or cache analytical fact rows. Existing grouped SQL and result limits stay in place.
+Reports are generated for one source and a date interval no longer than 366 days. KPI totals, month buckets and category totals are grouped in SQL. The CSV is created on demand; no report table or history is persisted. Eligible item order value is not represented as accounting revenue or profit.
 
-## What is the boundary of the profile and quality claims?
+## How does the admin area respect Neon and Render limits?
 
-The profile checks the current operational marketplace tables using counts and existence checks. Quality history reports recorded issue events. Neither represents a complete audit of every source field, and historical issue events do not automatically mean a defect is still active.
+Marketplace summary counts run in one SQL statement. The browser fetches only the selected management list instead of all lists on login and has no recurring refresh timer. The established pipeline remains manually triggered with a 100-order limit and composite cursor. The batch generator remains manually triggered and capped at 250 records.
 
-## Why is the Olist ingestion path called out?
+## What is not solved by V21?
 
-It is legacy and separate from the incremental synthetic path. It currently reads multiple CSVs into pandas dataframes and preloads target keys, which can raise memory use and database traffic for a full refresh. V21 does not run it or claim it is appropriate for repeated execution on a 512 MB service.
+The historical Olist CSV ingestion still has a dataframe-based local acquisition/import path, and it is not suitable for repeated full refreshes on a 512 MB web service. V21 does not change that path. Live Render memory, Neon transfer and production behavior need measurements after deployment.
 
 ## What was verified?
 
-Use the exact local test and static-check results in `TEST_VALIDATION.md` for the release branch. Do not describe Neon transfer, Render RSS, production deployment, or hosted browser behavior as verified without running those checks against the actual services.
+Use the exact local test and static-check results in `TEST_VALIDATION.md`. Do not claim a live deployment, production data transfer reduction or hosted memory result without collecting it from the actual services.

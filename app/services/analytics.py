@@ -4,7 +4,7 @@ from sqlalchemy import select, func, and_, case, cast, Float, true, exists
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 from app.models import (AnalyticsOrderFact, DataQualityIssue, Inventory, Order,
-                        PipelineRun, Product, RawSourceRecord, OrderItem, Payment)
+                        PipelineRun, Product, RawSourceRecord, OrderItem, Payment, Seller, Customer)
 from app.services.monitoring import evaluate_monitoring_alerts
 
 
@@ -32,6 +32,82 @@ def overview(db: Session) -> dict:
     return {"sources": result, "operational_order_count": operational_orders, "active_sku_count": active_skus,
         "low_stock_sku_count": low_stock, "last_successful_refresh": latest.finished_at.isoformat() if latest and latest.finished_at else None,
         "data_note": "AutoInsight historical records are synthetic simulations; marketplace records are live simulated activity. Olist is retained only as a legacy archive and is not part of the active V17 workflow."}
+
+
+def public_workflow_summary(db: Session, source_id: str) -> dict:
+    """Return source-scoped, non-identifying workflow counts without reading fact rows."""
+    raw_entity = "historical_orders" if source_id == "AUTOINSIGHT_HISTORICAL" else "orders"
+    raw_total = select(func.count(RawSourceRecord.id)).where(
+        RawSourceRecord.source_id == source_id, RawSourceRecord.entity_name == raw_entity
+    ).scalar_subquery()
+    fact_total = select(func.count(AnalyticsOrderFact.id)).where(
+        AnalyticsOrderFact.source_id == source_id
+    ).scalar_subquery()
+    issue_total = select(func.count(DataQualityIssue.id)).where(
+        DataQualityIssue.source_id == source_id
+    ).scalar_subquery()
+    fact_missing_snapshot = select(func.count(AnalyticsOrderFact.id)).select_from(
+        AnalyticsOrderFact
+    ).outerjoin(RawSourceRecord, and_(
+        RawSourceRecord.source_id == AnalyticsOrderFact.source_id,
+        RawSourceRecord.entity_name == raw_entity,
+        RawSourceRecord.source_key == AnalyticsOrderFact.source_order_id,
+    )).where(AnalyticsOrderFact.source_id == source_id, RawSourceRecord.id.is_(None)).scalar_subquery()
+    snapshot_missing_fact = select(func.count(RawSourceRecord.id)).select_from(
+        RawSourceRecord
+    ).outerjoin(AnalyticsOrderFact, and_(
+        AnalyticsOrderFact.source_id == RawSourceRecord.source_id,
+        AnalyticsOrderFact.source_order_id == RawSourceRecord.source_key,
+    )).where(RawSourceRecord.source_id == source_id,
+             RawSourceRecord.entity_name == raw_entity,
+             AnalyticsOrderFact.id.is_(None)).scalar_subquery()
+    row = db.execute(select(raw_total, fact_total, issue_total,
+                            fact_missing_snapshot, snapshot_missing_fact)).one()
+    raw_count, fact_count, issue_count, fact_missing, snapshot_missing = (int(x or 0) for x in row)
+    run_type = {
+        "AUTOINSIGHT_SYNTHETIC": "incremental",
+        "AUTOINSIGHT_HISTORICAL": "synthetic_history_seed",
+        "OLIST_HISTORICAL": "olist_historical",
+    }[source_id]
+    latest = db.scalar(select(PipelineRun).where(PipelineRun.run_type == run_type)
+                       .order_by(PipelineRun.started_at.desc()).limit(1))
+    return {
+        "source_id": source_id,
+        "raw_order_snapshots": raw_count,
+        "analytics_facts": fact_count,
+        "facts_without_snapshot": fact_missing,
+        "snapshots_without_fact": snapshot_missing,
+        "snapshot_coverage_pct": round((fact_count - fact_missing) / fact_count * 100, 2) if fact_count else None,
+        "recorded_quality_issue_events": issue_count,
+        "latest_run": ({"status": latest.status, "run_type": latest.run_type,
+                        "records_read": latest.records_read, "records_loaded": latest.records_loaded,
+                        "records_updated": latest.records_updated, "records_rejected": latest.records_rejected,
+                        "duplicates_skipped": latest.duplicates_skipped,
+                        "started_at": latest.started_at.isoformat(),
+                        "finished_at": latest.finished_at.isoformat() if latest.finished_at else None}
+                       if latest else None),
+        "lineage_scope": "Order-level snapshot reconciliation; it does not represent field-level lineage.",
+        "quality_scope": "Recorded issue events across the source history; events are not a count of currently open defects.",
+    }
+
+
+def marketplace_admin_summary(db: Session) -> dict:
+    """Compact operational counts for the administrator marketplace workspace."""
+    orders = select(func.count(Order.id)).scalar_subquery()
+    active_orders = select(func.count(Order.id)).where(
+        Order.status.in_(("paid", "processing", "shipped"))
+    ).scalar_subquery()
+    sellers = select(func.count(Seller.id)).where(Seller.is_active.is_(True)).scalar_subquery()
+    customers = select(func.count(Customer.id)).where(
+        Customer.is_active.is_(True), Customer.is_admin.is_(False)
+    ).scalar_subquery()
+    products = select(func.count(Product.id)).where(Product.is_active.is_(True)).scalar_subquery()
+    low_stock = select(func.count(Inventory.id)).join(Product, Product.id == Inventory.product_id).where(
+        Product.is_active.is_(True), Inventory.quantity_available <= Inventory.reorder_level
+    ).scalar_subquery()
+    row = db.execute(select(orders, active_orders, sellers, customers, products, low_stock)).one()
+    return dict(zip(("orders", "open_orders", "active_sellers", "active_customers",
+                     "active_products", "low_stock_products"), (int(x or 0) for x in row)))
 
 
 def trends(db: Session, source_id: str = "AUTOINSIGHT_SYNTHETIC") -> dict:

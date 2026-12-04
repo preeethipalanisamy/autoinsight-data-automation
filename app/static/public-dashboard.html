@@ -2,31 +2,61 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Explore AutoInsight marketplace performance, category mix and historical Olist analytics.">
-  <title>AutoInsight | Public Analytics</title>
+  <meta name="description" content="AutoInsight Data to Decisions — a transparent, read-only view of the marketplace data workflow and its business results.">
+  <title>AutoInsight | Data to Decisions</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body class="dashboard-body public-dashboard-body">
   <header class="dashboard-header public-dashboard-header">
     <a class="brand" href="/"><span class="brand-mark">a.</span><span>autoinsight<span class="brand-light">market</span></span></a>
-    <nav class="public-nav" aria-label="Main navigation"><a href="/">Marketplace</a><a href="/dashboard" aria-current="page">Analytics</a><a href="/admin">Admin sign-in</a></nav>
+    <nav class="public-nav" aria-label="Main navigation"><a href="/">Marketplace</a><a href="/dashboard" aria-current="page">Data to Decisions</a><a href="/admin">Admin</a></nav>
   </header>
-  <main class="dashboard-main public-dashboard-main">
-    <section class="public-hero">
-      <div><div class="section-kicker">OPEN BUSINESS INTELLIGENCE</div><h1>Explore the business<br><em>behind the numbers.</em></h1><p>Read-only analytics from a fictional marketplace simulation and a separate historical Brazilian e-commerce dataset.</p></div>
-      <div class="public-hero-note"><span class="source-dot"></span><b>Public · Read-only</b><small>No administrator account required</small></div>
+  <main class="decision-main">
+    <section class="decision-hero">
+      <div class="decision-hero-copy"><span class="decision-eyebrow"><i></i> MARKETPLACE INTELLIGENCE · READ ONLY</span>
+        <h1>From raw records<br>to <em>clear decisions.</em></h1>
+        <p>Follow how marketplace activity becomes checked, analysed and report-ready data. Every view is source-specific; synthetic and historical datasets stay separate.</p>
+        <button class="decision-hero-link" type="button" data-open-view="workflow">Explore the data workflow <b>↓</b></button>
+      </div>
+      <div class="decision-hero-art" aria-label="Illustration of data moving from source to decisions"><div class="data-orbit orbit-a"></div><div class="data-orbit orbit-b"></div><div class="data-node node-source"><small>01 · SOURCE</small><b>Orders</b><span>market activity</span></div><div class="data-node node-check"><small>02 · QUALITY</small><b>✓</b><span>validated</span></div><div class="data-node node-insight"><small>03 · INSIGHT</small><b>↗</b><span>business view</span></div><div class="data-art-caption">COLLECT · PREPARE · EXPLAIN</div></div>
     </section>
-    <section class="source-banner"><span class="source-dot"></span><span><b>Two independent sources</b> · Synthetic AutoInsight Market data and historical Olist data are displayed separately and never combined.</span></section>
-    <section class="source-selector public-source-selector"><label for="public-source-select">Analytics source</label><select id="public-source-select"><option value="AUTOINSIGHT_HISTORICAL">AutoInsight · Historical simulation (INR)</option><option value="AUTOINSIGHT_SYNTHETIC" selected>AutoInsight Market · Live synthetic activity (INR)</option><option value="OLIST_HISTORICAL" disabled>Olist · Retired legacy source</option></select><span id="public-source-description">Generated demo transactions from the fictional marketplace.</span></section>
-    <nav class="management-tabs analytics-tabs public-analytics-tabs" aria-label="Public analytics sections"><button class="management-tab active" data-public-tab="overview" aria-selected="true">Overview</button><button class="management-tab" data-public-tab="trends" aria-selected="false">Sales & trends</button><button class="management-tab" data-public-tab="categories" aria-selected="false">Product mix</button></nav>
-    <div class="kpi-grid" id="public-kpi-grid" data-public-view="overview"><div class="kpi-card loading-kpi">Loading public business metrics…</div></div>
-    <section class="dashboard-grid public-dashboard-grid">
-      <section class="panel panel-wide" data-public-view="trends"><div class="panel-heading"><div><div class="section-kicker">PERFORMANCE OVER TIME</div><h2>Order value & volume</h2></div><span class="panel-tag">MONTHLY</span></div><div id="public-trend-chart" class="chart-area"></div><div class="chart-legend"><span><i class="legend-swatch"></i>Eligible item order value</span><span><i class="legend-swatch light"></i>Orders</span></div></section>
-      <section class="panel" data-public-view="categories"><div class="panel-heading"><div><div class="section-kicker">CATEGORY MIX</div><h2>Where demand sits</h2></div></div><div id="public-category-chart" class="category-chart"></div></section>
+    <section class="decision-toolbar">
+      <div><span class="toolbar-kicker">CURRENT DATASET</span><label class="sr-only" for="public-source-select">Choose analytics source</label><select id="public-source-select"><option value="AUTOINSIGHT_SYNTHETIC">AutoInsight Market · Simulated live activity · INR</option><option value="AUTOINSIGHT_HISTORICAL">AutoInsight · Historical simulation · INR</option><option value="OLIST_HISTORICAL">Olist · Historical archive · BRL</option></select></div>
+      <div class="dataset-classification" id="public-source-description">Simulated activity · separate from historical data</div>
+      <button class="secondary-button" id="public-refresh-button">↻ Refresh data</button>
     </section>
-    <section class="public-method-note" data-public-view="overview"><div class="section-kicker">HOW TO READ THIS DASHBOARD</div><p>Eligible item order value excludes cancelled and payment-failed orders. It is not accounting revenue or profit. Olist describes historical Brazilian transactions from 2016–2018; AutoInsight Market transactions are simulated. No operational controls, customer records or pipeline administration are exposed on this page.</p><div class="public-refresh-row"><span id="public-refresh-label">Loading latest analytics refresh…</span><button class="secondary-button" id="public-refresh-button">Refresh analytics</button></div></section>
+    <nav class="decision-tabs" aria-label="Data to Decisions sections"><button class="decision-tab active" id="overview-tab" data-public-tab="overview" aria-selected="true"><span>01</span> At a glance</button><button class="decision-tab" id="workflow-tab" data-public-tab="workflow" aria-selected="false"><span>02</span> Data workflow</button><button class="decision-tab" id="reports-tab" data-public-tab="reports" aria-selected="false"><span>03</span> Reports & findings</button></nav>
+    <div class="decision-view" data-public-view="overview">
+      <div class="decision-section-heading"><div><span class="toolbar-kicker">BUSINESS SNAPSHOT</span><h2>The numbers that matter.</h2></div><p id="public-refresh-label">Loading the latest published view…</p></div>
+      <div class="decision-kpis" id="public-kpi-grid"><article class="decision-kpi kpi-violet">Loading marketplace metrics…</article></div>
+      <div class="decision-grid">
+        <section class="decision-panel decision-panel-wide"><div class="decision-panel-heading"><div><span class="toolbar-kicker">MONTHLY PERFORMANCE</span><h3>Order value & volume</h3></div><span class="panel-tag">SOURCE-SCOPED</span></div><div id="public-trend-chart" class="decision-chart"></div><div class="chart-legend"><span><i class="legend-swatch"></i>Eligible item order value</span><span><i class="legend-swatch light"></i>Orders</span></div></section>
+        <section class="decision-panel"><div class="decision-panel-heading"><div><span class="toolbar-kicker">CATEGORY MIX</span><h3>Where demand sits</h3></div></div><div id="public-category-chart" class="decision-categories"></div></section>
+      </div>
+      <section class="quick-read" id="quick-read"><span class="quick-read-mark">↗</span><div><span class="toolbar-kicker">QUICK READ</span><h3>Building a source-specific summary…</h3><p>Insights use recorded orders and clearly defined measures.</p></div></section>
+      <p class="decision-caveat">Eligible item order value excludes cancelled and payment-failed orders. It is not accounting revenue, profit, conversion rate or a forecast.</p>
+    </div>
+    <div class="decision-view analytics-view-hidden" data-public-view="workflow">
+      <div class="decision-section-heading"><div><span class="toolbar-kicker">HOW THE DATA BECOMES USEFUL</span><h2>One traceable workflow.</h2></div><p>Operational actions stay in Admin. This public view shows the selected source’s recorded workflow evidence.</p></div>
+      <div class="workflow-ribbon" aria-label="Analyst workflow stages"><span>Source</span><i>→</i><span>Collect</span><i>→</i><span>Clean & prepare</span><i>→</i><span>Validate</span><i>→</i><span>Analyse</span><i>→</i><span>Report</span></div>
+      <div class="workflow-cards">
+        <article class="workflow-card stage-source"><div class="workflow-card-top"><span>01</span><span class="stage-state" id="workflow-source-state">SOURCE</span></div><h3>Connect the source</h3><p id="workflow-source-copy">Selected source details appear here.</p><div class="workflow-metric" id="workflow-source-metric">—</div><small>analytical order records</small></article>
+        <article class="workflow-card stage-collect"><div class="workflow-card-top"><span>02</span><span class="stage-state" id="workflow-collect-state">COLLECT</span></div><h3>Collect & stage</h3><p>Order snapshots are retained as source evidence before the governed fact is used in analysis.</p><div class="workflow-metric" id="workflow-raw-metric">—</div><small>stored order snapshots</small></article>
+        <article class="workflow-card stage-clean"><div class="workflow-card-top"><span>03</span><span class="stage-state" id="workflow-clean-state">PREPARE</span></div><h3>Clean & prepare</h3><p>Source rows are mapped to order-grain facts, invalid records are rejected and duplicate keys are reconciled.</p><div class="workflow-metric" id="workflow-clean-metric">No run recorded</div><small id="workflow-clean-caption">Most recent source-specific pipeline run</small></article>
+        <article class="workflow-card stage-validate"><div class="workflow-card-top"><span>04</span><span class="stage-state" id="workflow-validate-state">VALIDATE</span></div><h3>Validate & trace</h3><p>Compare retained snapshots with analytical facts and review the source’s recorded quality event history.</p><div class="workflow-metric" id="workflow-coverage-metric">Not available</div><small id="workflow-coverage-caption">snapshot-to-fact coverage</small></article>
+        <article class="workflow-card stage-analyse"><div class="workflow-card-top"><span>05</span><span class="stage-state">ANALYSE</span></div><h3>Explore performance</h3><p>SQL aggregates support source-separated order, value, trend and category analysis.</p><button class="text-link" data-open-view="overview">Open the business snapshot →</button></article>
+        <article class="workflow-card stage-report"><div class="workflow-card-top"><span>06</span><span class="stage-state">REPORT</span></div><h3>Share findings</h3><p>Generate a source-specific report with metric definitions, observations and stated limitations.</p><button class="text-link" data-open-view="reports">Open reports & findings →</button></article>
+      </div>
+      <div class="workflow-notes"><div><b>What this proves</b><p>Counts, latest-run metrics and snapshot reconciliation come from the selected source. They are aggregated in SQL; the browser does not download order-level fact rows.</p></div><div><b>How to interpret quality</b><p>Recorded quality events are historical events, not a count of currently open defects. Lineage here checks order-level snapshots, not every source field.</p></div></div>
+    </div>
+    <div class="decision-view analytics-view-hidden" data-public-view="reports">
+      <div class="decision-section-heading"><div><span class="toolbar-kicker">EVIDENCE → INTERPRETATION</span><h2>Reports & findings.</h2></div><p>Create a bounded report from the selected source. Download a shareable CSV of its summary, monthly trend and categories.</p></div>
+      <section class="report-controls"><div class="report-date-control"><label for="report-start">Start date</label><input id="report-start" type="date"></div><div class="report-date-control"><label for="report-end">End date</label><input id="report-end" type="date"></div><button class="primary-button" id="generate-report-button">Generate report</button><button class="secondary-button" id="download-report-button" disabled>Download CSV</button><span class="report-range-note">Up to 366 days · one source at a time</span></section>
+      <section class="report-sheet" id="report-preview" aria-live="polite"><div class="report-empty"><span>✳</span><h3>Your report will appear here.</h3><p>Choose a date range and generate a source-specific summary.</p></div></section>
+      <div class="report-method"><b>Metric guardrails</b><span>Order value is an analytical item-order measure, not recognised revenue or profit. The system has no session data for conversion rate and no cost data for margin. Findings describe patterns; they do not establish causes or predict outcomes.</span></div>
+    </div>
   </main>
-  <footer class="site-footer"><a class="brand" href="/"><span class="brand-mark">a.</span><span>autoinsight<span class="brand-light">market</span></span></a><span>Public read-only analytics · Synthetic demonstration environment</span><a href="/admin">Administrator sign-in ↗</a></footer>
+  <footer class="decision-footer"><a class="brand" href="/"><span class="brand-mark">a.</span><span>autoinsight<span class="brand-light">market</span></span></a><span>Data to Decisions · synthetic demonstration environment</span><a href="/admin">Marketplace admin ↗</a></footer>
   <div id="public-toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/static/public-dashboard.js" defer></script>
 </body></html>
