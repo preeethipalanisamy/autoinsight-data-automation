@@ -5,7 +5,6 @@ import time
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
-import pandas as pd
 from sqlalchemy import select, func, and_, or_, exists
 from sqlalchemy.orm import Session, selectinload, joinedload
 from app.core.config import ROOT_DIR
@@ -176,6 +175,10 @@ def ingest_olist_csvs(db: Session, raw_dir: Path | None = None) -> dict:
     Raw files are read locally and are not copied into the repository or ZIP package.
     This deliberately excludes the 1M-row geolocation file from the first KPI model.
     """
+    # Keep this heavyweight legacy ingestion dependency out of the web runtime's
+    # normal import path. Synthetic order processing uses bounded SQL batches.
+    import pandas as pd
+
     raw_dir = raw_dir or ROOT_DIR / "data" / "raw"
     required = ["olist_orders_dataset.csv", "olist_order_items_dataset.csv",
                 "olist_customers_dataset.csv", "olist_order_payments_dataset.csv",

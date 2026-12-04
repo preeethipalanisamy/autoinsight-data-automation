@@ -17,26 +17,11 @@ def test_public_data_to_decisions_shows_end_to_end_workflow():
     assert "start.getDate() - 365" in script
 
 
-def test_public_analytics_removes_olist_archive_source(client):
+def test_public_analytics_uses_only_synthetic_source(client):
     assert client.get("/api/analytics/dashboard?source_id=OLIST_HISTORICAL").status_code == 422
     assert client.get("/api/analytics/reports/business?source_id=OLIST_HISTORICAL").status_code == 422
-
-
-def test_historical_report_default_range_includes_year_old_synthetic_history(client):
-    from datetime import date, datetime, timedelta
-    from sqlalchemy.orm import Session
-    from app.models import AnalyticsOrderFact
-    timestamp = datetime.combine(date.today() - timedelta(days=200), datetime.min.time())
-    with Session(client.app.state.database_engine) as db:
-        db.add(AnalyticsOrderFact(source_id="AUTOINSIGHT_HISTORICAL", source_order_id="HISTORY-200D",
-            customer_key="HIST-CUSTOMER", category_summary="Books", category_breakdown={"Books": 400},
-            seller_summary="Synthetic seller", order_status="paid", order_value=400,
-            payment_status="success", payment_value=400, item_count=1,
-            order_timestamp=timestamp, source_updated_at=timestamp))
-        db.commit()
-    response = client.get("/api/analytics/reports/business?source_id=AUTOINSIGHT_HISTORICAL")
-    assert response.status_code == 200, response.text
-    assert response.json()["kpis"]["orders"] == 1
+    assert client.get("/api/analytics/dashboard?source_id=AUTOINSIGHT_HISTORICAL").status_code == 422
+    assert client.get("/api/analytics/reports/business?source_id=AUTOINSIGHT_HISTORICAL").status_code == 422
 
 
 def test_admin_can_set_seller_and_product_fulfillment_profiles(client, admin_token):
@@ -85,9 +70,9 @@ def test_public_report_uses_sql_aggregates_and_bounded_date_range(client):
 
 
 def test_public_dashboard_workflow_is_aggregate_only(client, admin_token):
-    payload = client.get("/api/analytics/dashboard?source_id=AUTOINSIGHT_HISTORICAL").json()
+    payload = client.get("/api/analytics/dashboard").json()
     flow = payload["workflow"]
-    assert flow["source_id"] == "AUTOINSIGHT_HISTORICAL"
+    assert flow["source_id"] == "AUTOINSIGHT_SYNTHETIC"
     assert {"raw_order_snapshots", "analytics_facts", "snapshot_coverage_pct", "recorded_quality_issue_events", "latest_run"} <= flow.keys()
     assert "quality_issues" not in flow
     assert "record_key" not in str(flow)

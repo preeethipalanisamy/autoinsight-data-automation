@@ -13,11 +13,11 @@ def test_v17_seeds_non_login_synthetic_customer_profiles(client):
     assert all(x.email.endswith("@autoinsight.local") for x in profiles)
 
 
-def test_v17_overview_exposes_separate_historical_and_live_sources(client):
+def test_v22_overview_exposes_only_the_synthetic_marketplace_source(client):
     response = client.get("/api/analytics/overview")
     assert response.status_code == 200
     source_ids = {row["source_id"] for row in response.json()["sources"]}
-    assert source_ids == {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC"}
+    assert source_ids == {"AUTOINSIGHT_SYNTHETIC"}
 
 
 def test_v17_customer_signout_control_is_present():
@@ -60,7 +60,7 @@ def test_v17_batch_generation_uses_existing_synthetic_customer_profiles(client, 
     response = client.post(
         "/api/admin/simulator/batch",
         headers={"Authorization": f"Bearer {admin_token}"},
-        json={"count": 25, "period": "daily", "payment_failure_rate": 0.0,
+        json={"count": 25, "payment_failure_rate": 0.0,
               "cancellation_rate": 0.0, "seed": 2026},
     )
     assert response.status_code == 200, response.text

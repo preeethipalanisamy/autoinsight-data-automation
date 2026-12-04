@@ -86,7 +86,7 @@ def test_empty_source_overview_still_exposes_currency_metadata():
         with Session(engine) as db:
             report = {row["source_id"]: row for row in overview(db)["sources"]}
             assert report["AUTOINSIGHT_SYNTHETIC"]["currency_code"] == "INR"
-            assert set(report) == {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC"}
+            assert set(report) == {"AUTOINSIGHT_SYNTHETIC"}
     finally:
         engine.dispose()
 

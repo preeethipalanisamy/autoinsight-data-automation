@@ -6,12 +6,12 @@ def auth(token):
 
 
 def test_public_dashboard_is_single_cached_payload(client):
-    response = client.get('/api/analytics/dashboard?source_id=AUTOINSIGHT_HISTORICAL')
+    response = client.get('/api/analytics/dashboard')
     assert response.status_code == 200, response.text
     payload = response.json()
     assert {'sources', 'trends', 'categories', 'last_successful_refresh'} <= payload.keys()
-    assert payload['trends']['source_id'] == 'AUTOINSIGHT_HISTORICAL'
-    assert response.headers.get('cache-control', '').startswith('public, max-age=45')
+    assert payload['trends']['source_id'] == 'AUTOINSIGHT_SYNTHETIC'
+    assert response.headers.get('cache-control', '').startswith('public, max-age=90')
 
 
 def test_admin_dashboard_is_combined_and_protected(client, admin_token, customer_token):

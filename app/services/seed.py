@@ -51,6 +51,23 @@ PRODUCTS = [
 ]
 
 
+def opening_inventory_values(product: Product) -> tuple[int, int]:
+    """Return a repeatable category-appropriate opening stock and reorder point."""
+    try:
+        sku_number = int(product.sku.rsplit("-", 1)[-1])
+    except (TypeError, ValueError):
+        sku_number = product.id or 1
+    category = product.category.slug if product.category else ""
+    stock_ranges = {
+        "electronics": (18, 52), "fashion": (28, 82), "home-kitchen": (16, 48),
+        "beauty": (42, 105), "sports": (24, 72), "books": (30, 90),
+    }
+    low, high = stock_ranges.get(category, (20, 60))
+    quantity = low + ((sku_number * 17) % (high - low + 1))
+    reorder = max(6, min(16, round(quantity * 0.18)))
+    return quantity, reorder
+
+
 def seed_database(db: Session) -> None:
     if db.scalar(select(Category.id).limit(1)) is None:
         categories = [Category(slug=s, name=n, description=d) for s, n, d, _ in CATEGORY_DATA]
@@ -75,8 +92,9 @@ def seed_database(db: Session) -> None:
                               seller_id=seller.id, fulfillment_profile=_handling_profile(name))
             db.add(product)
             db.flush()
-            db.add(Inventory(product_id=product.id, quantity_available=35 + (i * 7) % 90,
-                             reorder_level=8 + i % 8))
+            quantity, reorder = opening_inventory_values(product)
+            db.add(Inventory(product_id=product.id, quantity_available=quantity,
+                             reorder_level=reorder))
         # Expand the assortment without pretending the fictional catalogue is external data.
         for i in range(19, 61):
             source = PRODUCTS[(i - 19) % len(PRODUCTS)]
@@ -88,8 +106,9 @@ def seed_database(db: Session) -> None:
                               fulfillment_profile=_handling_profile(name))
             db.add(product)
             db.flush()
-            db.add(Inventory(product_id=product.id, quantity_available=20 + (i * 11) % 100,
-                             reorder_level=10))
+            quantity, reorder = opening_inventory_values(product)
+            db.add(Inventory(product_id=product.id, quantity_available=quantity,
+                             reorder_level=reorder))
 
     if settings.seed_demo_customers and db.scalar(select(Customer.id).limit(1)) is None:
         for i in range(24):

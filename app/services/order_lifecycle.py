@@ -10,9 +10,9 @@ from app.services.marketplace import advance_order_lifecycle
 
 def process_due_order_lifecycle(db: Session, min_order_id: int, now: datetime | None = None, limit: int = 40) -> dict:
     """Advance only due post-activation orders, using an indexed bounded query."""
-    if int(min_order_id) <= 0:
+    if int(min_order_id) < 0:
         return {"status": "disabled", "processed": 0,
-                "message": "ORDER_LIFECYCLE_MIN_ORDER_ID must be set to the current positive maximum order ID before enabling automation."}
+                "message": "ORDER_LIFECYCLE_MIN_ORDER_ID must be zero or the last pre-launch order ID."}
     current = now or utcnow()
     if current.tzinfo is None:
         current = current.replace(tzinfo=timezone.utc)

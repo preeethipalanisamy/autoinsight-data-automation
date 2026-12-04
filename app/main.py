@@ -109,7 +109,7 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
                 scheduler.shutdown()
 
     app = FastAPI(title="AutoInsight Market & Intelligence", version=(ROOT_DIR / "VERSION").read_text(encoding="utf-8").strip(),
-                  description="Synthetic e-commerce operations and historical marketplace analytics.",
+                  description="A synthetic marketplace with a single-source analytics workflow.",
                   lifespan=lifespan)
     app.state.database_engine = app_engine
     # Compress larger JSON/HTML responses to reduce outbound transfer.
@@ -259,17 +259,17 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
         return _order_dict(cancel_order(db, order))
 
     @app.get("/api/analytics/dashboard")
-    def analytics_dashboard(source_id: str = Query("AUTOINSIGHT_HISTORICAL"),
+    def analytics_dashboard(source_id: str = Query("AUTOINSIGHT_SYNTHETIC"),
                             response: Response = None, db: Session = Depends(get_db)):
         """Single compact public-dashboard payload with a short HTTP cache lifetime."""
-        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC"}:
+        if source_id != "AUTOINSIGHT_SYNTHETIC":
             raise HTTPException(status_code=422, detail="Unknown data source")
         payload = overview(db)
         payload["trends"] = trends(db, source_id)
         payload["categories"] = category_performance(db, source_id)
         payload["workflow"] = public_workflow_summary(db, source_id)
         if response is not None:
-            response.headers["Cache-Control"] = "public, max-age=45, stale-while-revalidate=30"
+            response.headers["Cache-Control"] = "public, max-age=90, stale-while-revalidate=60"
             response.headers["Vary"] = "Accept-Encoding"
         return payload
 
@@ -311,13 +311,13 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
 
     @app.get("/api/analytics/trends")
     def analytics_trends(source_id: str = "AUTOINSIGHT_SYNTHETIC", db: Session = Depends(get_db)):
-        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC"}:
+        if source_id != "AUTOINSIGHT_SYNTHETIC":
             raise HTTPException(status_code=422, detail="Unknown data source")
         return trends(db, source_id)
 
     @app.get("/api/analytics/categories")
     def analytics_categories(source_id: str = "AUTOINSIGHT_SYNTHETIC", db: Session = Depends(get_db)):
-        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC"}:
+        if source_id != "AUTOINSIGHT_SYNTHETIC":
             raise HTTPException(status_code=422, detail="Unknown data source")
         return category_performance(db, source_id)
 
@@ -427,8 +427,13 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
         if not destination or not verify_qstash_signature(signature, body, destination,
                 settings.qstash_current_signing_key, settings.qstash_next_signing_key):
             raise HTTPException(status_code=401, detail="Invalid scheduler signature.")
-        result = process_due_order_lifecycle(db, settings.order_lifecycle_min_order_id, limit=40)
-        return result
+        lifecycle_result = process_due_order_lifecycle(
+            db, settings.order_lifecycle_min_order_id, limit=40)
+        # The same low-frequency signed callback also collects visitor checkouts
+        # into analytics. This avoids a resident Render worker or public polling.
+        pipeline_result = run_incremental_pipeline(db)
+        return {"status": "success", "lifecycle": lifecycle_result,
+                "pipeline": pipeline_result}
 
     @app.post("/api/scheduler/transactions")
     async def external_scheduled_transactions():
@@ -447,7 +452,7 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
     @app.get("/api/admin/dashboard")
     def admin_dashboard_payload(source_id: str = Query("AUTOINSIGHT_SYNTHETIC"),
                                 _: Customer = Depends(require_admin), db: Session = Depends(get_db)):
-        if source_id not in {"AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC"}:
+        if source_id != "AUTOINSIGHT_SYNTHETIC":
             raise HTTPException(status_code=422, detail="Unknown data source")
         result = overview(db)
         result["trends"] = trends(db, source_id)
@@ -464,7 +469,7 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
 
     @app.post("/api/admin/simulator/start")
     def simulator_start(payload: SimulationConfigRequest, _: Customer = Depends(require_admin)):
-        raise HTTPException(status_code=410, detail="Continuous synthetic transaction generation has been retired. Use the administrator-triggered daily, weekly or monthly batch control.")
+        raise HTTPException(status_code=410, detail="Continuous synthetic transaction generation has been retired. Use the administrator-only bounded batch control.")
 
     @app.post("/api/admin/simulator/stop")
     def simulator_stop(_: Customer = Depends(require_admin)):
@@ -474,65 +479,57 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
     @app.post("/api/admin/simulator/batch")
     def simulator_batch(payload: SimulationBatchRequest, _: Customer = Depends(require_admin), db: Session = Depends(get_db)):
         rng = random.Random(payload.seed)
-        customers = db.scalars(select(Customer).where(Customer.is_admin.is_(False), Customer.is_active.is_(True)).order_by(Customer.id).limit(500)).all()
-        if not customers: raise HTTPException(status_code=409, detail="No active customer profiles exist. Initialise the synthetic customer dataset first.")
-        # The product catalogue is small and stable; load it once per request,
-        # rather than once per generated transaction.
+        customers = db.scalars(select(Customer).where(Customer.customer_code.like("CUS-SYN-%"),
+            Customer.is_admin.is_(False), Customer.is_active.is_(True)).order_by(Customer.id).limit(500)).all()
+        if not customers: raise HTTPException(status_code=409, detail="Synthetic customer profiles are missing. Reinitialise marketplace reference data first.")
+        # Load the small catalogue once for the bounded request.
         catalog = db.scalars(select(Product).options(joinedload(Product.inventory)).where(Product.is_active.is_(True))).unique().all()
         if not catalog: raise HTTPException(status_code=409, detail="No active products are available.")
-        from datetime import datetime, timezone
-        from calendar import monthrange
-        from app.models import Customer as CustomerModel, OrderStatusHistory, Payment, FulfillmentEvent
-        from sqlalchemy import update
-        try:
-            anchor = date.fromisoformat(payload.period_start) if payload.period_start else date.today()
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail="period_start must be a valid YYYY-MM-DD date") from exc
-        if payload.period == "daily": start_day, end_day = anchor, anchor
-        elif payload.period == "weekly":
-            start_day = anchor - timedelta(days=anchor.weekday()); end_day = start_day + timedelta(days=6)
-        else:
-            start_day = anchor.replace(day=1); end_day = anchor.replace(day=monthrange(anchor.year, anchor.month)[1])
-        start_dt = datetime.combine(start_day, datetime.min.time(), tzinfo=timezone.utc)
-        end_dt = datetime.combine(end_day, datetime.max.time(), tzinfo=timezone.utc)
-        span_seconds = max(int((end_dt-start_dt).total_seconds()), 1)
         created = failed = cancelled = 0
-        for offset in range(payload.count):
+        quality_cases: list[tuple[str, str, str]] = []
+        quality_rules = (
+            ("SIMULATED_DUPLICATE_SOURCE_EVENT", "A duplicate source event was intentionally represented for quality-monitoring demonstration; the marketplace order remains unchanged."),
+            ("SIMULATED_OPTIONAL_FIELD_GAP", "An optional source attribute gap was intentionally represented for quality-monitoring demonstration; the marketplace order remains unchanged."),
+            ("SIMULATED_PAYMENT_REFERENCE_REVIEW", "A payment-reference review case was intentionally represented for quality-monitoring demonstration; the simulated payment remains unchanged."),
+        )
+        for _ in range(payload.count):
             customer = rng.choice(customers)
             try:
                 order = make_simulated_order(db, customer, rng, payload.payment_failure_rate, catalog=catalog)
-                simulated_at = start_dt + timedelta(seconds=rng.randint(0, span_seconds))
-                # created_at is the simulated business-event timestamp. Keep
-                # updated_at as the real ingestion/change timestamp so late
-                # historical batches remain visible to incremental ETL.
-                order.created_at = simulated_at.replace(tzinfo=None)
-                for event in db.scalars(select(OrderStatusHistory).where(OrderStatusHistory.order_id == order.id)).all():
-                    event.occurred_at = simulated_at.replace(tzinfo=None)
-                for payment in db.scalars(select(Payment).where(Payment.order_id == order.id)).all():
-                    payment.created_at = simulated_at.replace(tzinfo=None)
-                for fulfillment in db.scalars(select(FulfillmentEvent).where(FulfillmentEvent.order_id == order.id)).all():
-                    fulfillment.occurred_at = simulated_at.replace(tzinfo=None)
-                db.commit()
-                created += 1
-                if order.status == "payment_failed": failed += 1
-                elif rng.random() < payload.cancellation_rate:
-                    cancel_order(db, order)
-                    cancellation_event = db.scalar(select(OrderStatusHistory).where(
-                        OrderStatusHistory.order_id == order.id,
-                        OrderStatusHistory.to_status == "cancelled").order_by(OrderStatusHistory.id.desc()).limit(1))
-                    if cancellation_event:
-                        cancellation_event.occurred_at = simulated_at.replace(tzinfo=None)
-                    db.commit()
-                    cancelled += 1
             except RuntimeError:
-                db.rollback(); break
-            if (offset + 1) % 25 == 0:
-                db.flush()
+                db.rollback()
+                break
+            except HTTPException as exc:
+                db.rollback()
+                if exc.status_code == 409:
+                    continue
+                raise
+            created += 1
+            if order.status == "payment_failed":
+                failed += 1
+            elif rng.random() < payload.cancellation_rate:
+                cancel_order(db, order)
+                cancelled += 1
+            if rng.random() < payload.quality_scenario_rate:
+                rule, details = rng.choice(quality_rules)
+                quality_cases.append((order.order_code, rule, details))
+        if not created:
+            raise HTTPException(status_code=409, detail="No orders were generated. Check that active products have inventory.")
+        try:
+            pipeline_result = run_incremental_pipeline(db)
+        except Exception as exc:
+            logger.exception("Post-batch analytics processing failed")
+            pipeline_result = {"status": "failed", "message": f"{type(exc).__name__}: {str(exc)[:300]}"}
+        if pipeline_result.get("status") == "success" and quality_cases:
+            for record_key, rule, details in quality_cases:
+                db.add(DataQualityIssue(pipeline_run_id=pipeline_result.get("run_id"),
+                    source_id="AUTOINSIGHT_SYNTHETIC", severity="warning", rule_code=rule,
+                    details=details, record_key=record_key))
+            db.commit()
         return {"requested": payload.count, "created": created, "payment_failed": failed,
-                "cancelled": cancelled, "period": payload.period, "period_start": start_day.isoformat(),
-                "period_end": end_day.isoformat(), "source_id": "AUTOINSIGHT_SYNTHETIC",
-                "note": "Administrator-triggered synthetic batch. Simulated timestamps are assigned within the selected period; no recurring generator runs."}
-
+                "cancelled": cancelled, "quality_scenarios": len(quality_cases),
+                "source_id": "AUTOINSIGHT_SYNTHETIC", "pipeline": pipeline_result,
+                "note": "Admin-triggered live-dated synthetic batch. Orders remain valid; optional quality cases are explicitly marked training scenarios. No recurring order generation runs."}
     @app.post("/api/admin/simulator/scenario")
     def run_scenario(payload: ScenarioRequest, _: Customer = Depends(require_admin), db: Session = Depends(get_db)):
         scenario = payload.scenario

@@ -13,7 +13,7 @@ test:
 	done
 
 seed:
-	python scripts/seed_demo_transactions.py --count 250 --seed 20261202
+	python scripts/seed_demo_transactions.py --count 50 --seed 20261202
 
 pipeline:
 	python scripts/run_pipeline.py

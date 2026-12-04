@@ -39,13 +39,13 @@ def main() -> int:
                 results["pages"][name] = {"http_status": response.status,
                     "product_cards": page.locator("#product-grid .product-card").count()}
             elif name == "public_dashboard":
-                page.wait_for_selector("#public-source-select", timeout=20000)
+                page.wait_for_selector("#public-source-description", timeout=20000)
                 if page.locator("#admin-login-form").count():
                     raise RuntimeError("Public dashboard unexpectedly contains admin login form")
                 page.wait_for_timeout(500)
                 results["pages"][name] = {"http_status": response.status,
-                    "public_source_selector": True,
-                    "kpi_cards": page.locator("#public-kpi-grid .kpi-card").count()}
+                    "single_synthetic_source": True,
+                    "kpi_cards": page.locator("#public-kpi-grid .decision-kpi").count()}
             else:
                 page.wait_for_selector("#admin-login-form", timeout=20000)
                 results["pages"][name] = {"http_status": response.status, "login_form": True}

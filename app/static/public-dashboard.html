@@ -15,14 +15,14 @@
     <section class="decision-hero">
       <div class="decision-hero-copy"><span class="decision-eyebrow"><i></i> MARKETPLACE INTELLIGENCE · READ ONLY</span>
         <h1>From raw records<br>to <em>clear decisions.</em></h1>
-        <p>Follow how marketplace activity becomes checked, analysed and report-ready data. Every view is source-specific; synthetic and historical datasets stay separate.</p>
+        <p>Follow how simulated marketplace activity becomes checked, analysed and report-ready data. This read-only view updates after marketplace orders are processed.</p>
         <button class="decision-hero-link" type="button" data-open-view="workflow">Explore the data workflow <b>↓</b></button>
       </div>
       <div class="decision-hero-art" aria-label="Illustration of data moving from source to decisions"><div class="data-orbit orbit-a"></div><div class="data-orbit orbit-b"></div><div class="data-node node-source"><small>01 · SOURCE</small><b>Orders</b><span>market activity</span></div><div class="data-node node-check"><small>02 · QUALITY</small><b>✓</b><span>validated</span></div><div class="data-node node-insight"><small>03 · INSIGHT</small><b>↗</b><span>business view</span></div><div class="data-art-caption">COLLECT · PREPARE · EXPLAIN</div></div>
     </section>
     <section class="decision-toolbar">
-      <div><span class="toolbar-kicker">CURRENT DATASET</span><label class="sr-only" for="public-source-select">Choose analytics source</label><select id="public-source-select"><option value="AUTOINSIGHT_SYNTHETIC">AutoInsight Market · Simulated live activity · INR</option><option value="AUTOINSIGHT_HISTORICAL">AutoInsight · Historical simulation · INR</option></select></div>
-      <div class="dataset-classification" id="public-source-description">Simulated activity · separate from historical data</div>
+      <div><span class="toolbar-kicker">CURRENT DATASET</span><div class="dataset-current">AutoInsight Market · Synthetic activity · INR</div></div>
+      <div class="dataset-classification" id="public-source-description">Synthetic marketplace simulation · no real payments</div>
       <button class="secondary-button" id="public-refresh-button">↻ Refresh data</button>
     </section>
     <nav class="decision-tabs" aria-label="Data to Decisions sections"><button class="decision-tab active" id="overview-tab" data-public-tab="overview" aria-selected="true"><span>01</span> At a glance</button><button class="decision-tab" id="workflow-tab" data-public-tab="workflow" aria-selected="false"><span>02</span> Data workflow</button><button class="decision-tab" id="reports-tab" data-public-tab="reports" aria-selected="false"><span>03</span> Reports & findings</button></nav>
@@ -37,7 +37,7 @@
       <p class="decision-caveat">Eligible item order value excludes cancelled and payment-failed orders. It is not accounting revenue, profit, conversion rate or a forecast.</p>
     </div>
     <div class="decision-view analytics-view-hidden" data-public-view="workflow">
-      <div class="decision-section-heading"><div><span class="toolbar-kicker">HOW THE DATA BECOMES USEFUL</span><h2>One traceable workflow.</h2></div><p>Operational actions stay in Admin. This public view shows the selected source’s recorded workflow evidence.</p></div>
+      <div class="decision-section-heading"><div><span class="toolbar-kicker">HOW THE DATA BECOMES USEFUL</span><h2>One traceable workflow.</h2></div><p>Operational actions stay in Admin. This read-only view shows the synthetic marketplace’s recorded workflow evidence.</p></div>
       <div class="workflow-ribbon" aria-label="Analyst workflow stages"><span>Source</span><i>→</i><span>Collect</span><i>→</i><span>Clean & prepare</span><i>→</i><span>Validate</span><i>→</i><span>Analyse</span><i>→</i><span>Report</span></div>
       <div class="workflow-cards">
         <article class="workflow-card stage-source"><div class="workflow-card-top"><span>01</span><span class="stage-state" id="workflow-source-state">SOURCE</span></div><h3>Connect the source</h3><p id="workflow-source-copy">Selected source details appear here.</p><div class="workflow-metric" id="workflow-source-metric">—</div><small>analytical order records</small></article>
@@ -47,10 +47,10 @@
         <article class="workflow-card stage-analyse"><div class="workflow-card-top"><span>05</span><span class="stage-state">ANALYSE</span></div><h3>Explore performance</h3><p>SQL aggregates support source-separated order, value, trend and category analysis.</p><button class="text-link" data-open-view="overview">Open the business snapshot →</button></article>
         <article class="workflow-card stage-report"><div class="workflow-card-top"><span>06</span><span class="stage-state">REPORT</span></div><h3>Share findings</h3><p>Generate a source-specific report with metric definitions, observations and stated limitations.</p><button class="text-link" data-open-view="reports">Open reports & findings →</button></article>
       </div>
-      <div class="workflow-notes"><div><b>What this proves</b><p>Counts, latest-run metrics and snapshot reconciliation come from the selected source. They are aggregated in SQL; the browser does not download order-level fact rows.</p></div><div><b>How to interpret quality</b><p>Recorded quality events are historical events, not a count of currently open defects. Lineage here checks order-level snapshots, not every source field.</p></div></div>
+      <div class="workflow-notes"><div><b>What this proves</b><p>Counts, latest-run metrics and snapshot reconciliation come from the synthetic source. They are aggregated in SQL; the browser does not download order-level fact rows.</p></div><div><b>How to interpret quality</b><p>Quality training cases are explicitly labeled simulation events. They do not mean a customer order or payment was changed; lineage checks order-level snapshots, not every source field.</p></div></div>
     </div>
     <div class="decision-view analytics-view-hidden" data-public-view="reports">
-      <div class="decision-section-heading"><div><span class="toolbar-kicker">EVIDENCE → INTERPRETATION</span><h2>Reports & findings.</h2></div><p>Create a bounded report from the selected source. Download a shareable CSV of its summary, monthly trend and categories.</p></div>
+      <div class="decision-section-heading"><div><span class="toolbar-kicker">EVIDENCE → INTERPRETATION</span><h2>Reports & findings.</h2></div><p>Create a bounded report from the synthetic source. Download a shareable CSV of its summary, monthly trend and categories.</p></div>
       <section class="report-controls"><div class="report-date-control"><label for="report-start">Start date</label><input id="report-start" type="date"></div><div class="report-date-control"><label for="report-end">End date</label><input id="report-end" type="date"></div><button class="primary-button" id="generate-report-button">Generate report</button><button class="secondary-button" id="download-report-button" disabled>Download CSV</button><span class="report-range-note">Up to 366 days · one source at a time</span></section>
       <section class="report-sheet" id="report-preview" aria-live="polite"><div class="report-empty"><span>✳</span><h3>Your report will appear here.</h3><p>Choose a date range and generate a source-specific summary.</p></div></section>
       <div class="report-method"><b>Metric guardrails</b><span>Order value is an analytical item-order measure, not recognised revenue or profit. The system has no session data for conversion rate and no cost data for margin. Findings describe patterns; they do not establish causes or predict outcomes.</span></div>

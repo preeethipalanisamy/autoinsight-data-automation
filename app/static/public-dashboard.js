@@ -5,7 +5,7 @@ const fmtMoney = (value, currency) => new Intl.NumberFormat(currency === 'BRL' ?
   style: 'currency', currency, maximumFractionDigits: 2, minimumFractionDigits: 2
 }).format(Number(value || 0));
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let source = $('public-source-select').value;
+const source = 'AUTOINSIGHT_SYNTHETIC';
 let currentReport = null;
 async function getJson(path) {
   const response = await fetch(path, {headers:{'Accept':'application/json'}});
@@ -49,7 +49,7 @@ function drawTrends(data, currency) {
 }
 function drawCategories(rows, currency) {
   const el = $('public-category-chart');
-  if (!rows.length) { el.innerHTML = '<p class="muted">Category results appear after the selected source has been processed.</p>'; return; }
+  if (!rows.length) { el.innerHTML = '<p class="muted">Category results appear after synthetic orders have been processed.</p>'; return; }
   const max = Math.max(1, ...rows.map(row => Number(row.order_value || 0)));
   el.innerHTML = rows.slice(0,7).map((row,index) => {
     const width = Math.max(1, Number(row.order_value || 0) / max * 100);
@@ -60,21 +60,19 @@ function drawQuickRead(stats, categories, workflow, currency) {
   const top = categories[0];
   const finding = !Number(stats.order_count)
     ? (Number(workflow.raw_order_snapshots) > 0
-      ? 'Source snapshots are stored, but no matching analytical facts were found. Check the historical seed run and source IDs.'
-      : 'No order facts or source snapshots are currently available for this dataset.')
+      ? 'Source snapshots are stored, but matching analytical facts are not available yet. Check the latest pipeline run.'
+    : 'No order facts or source snapshots are currently available for the synthetic marketplace yet.')
     : `${fmtNumber(stats.eligible_order_count)} of ${fmtNumber(stats.order_count)} orders qualify for eligible item order value. ${top ? `${top.category} currently leads recorded category value at ${fmtMoney(top.order_value,currency)}.` : ''}`;
-  const recency = workflow.latest_run?.finished_at ? ` Latest source pipeline finished ${new Date(workflow.latest_run.finished_at).toLocaleString()}.` : ' No source-specific pipeline run is recorded.';
+  const recency = workflow.latest_run?.finished_at ? ` Latest marketplace pipeline finished ${new Date(workflow.latest_run.finished_at).toLocaleString()}.` : ' No marketplace pipeline run is recorded.';
   $('quick-read').innerHTML = `<span class="quick-read-mark">↗</span><div><span class="toolbar-kicker">QUICK READ · RULE-BASED</span><h3>${esc(finding)}</h3><p>${esc(recency.trim())} These figures describe the selected source and are not causal explanations or forecasts.</p></div>`;
 }
 function drawWorkflow(payload, stats, currency) {
   const flow = payload.workflow || {}, run = flow.latest_run;
-  const name = source === 'AUTOINSIGHT_SYNTHETIC' ? 'Live simulated AutoInsight Market orders.' :
-    'Pre-generated synthetic historical orders.';
-  $('workflow-source-copy').textContent = `${name} Currency: ${currency}. Sources remain separate.`;
+  $('workflow-source-copy').textContent = `Synthetic AutoInsight Market activity. Currency: ${currency}. Customer checkouts and admin batches share this single source.`;
   $('workflow-source-metric').textContent = fmtNumber(stats.order_count);
   $('workflow-raw-metric').textContent = fmtNumber(flow.raw_order_snapshots);
   $('workflow-coverage-metric').textContent = flow.snapshot_coverage_pct === null ? '—' : `${Number(flow.snapshot_coverage_pct).toFixed(1)}%`;
-  $('workflow-coverage-caption').textContent = `${fmtNumber(flow.recorded_quality_issue_events)} quality issue event(s) in history`;
+  $('workflow-coverage-caption').textContent = `${fmtNumber(flow.recorded_quality_issue_events)} recorded quality/training event(s)`;
   $('workflow-validate-state').textContent = flow.facts_without_snapshot || flow.snapshots_without_fact ? 'REVIEW' : 'MATCHED';
   if (run) {
     $('workflow-clean-metric').textContent = `${fmtNumber(run.records_read)} read · ${fmtNumber(run.records_rejected)} rejected`;
@@ -104,12 +102,10 @@ async function loadPublicDashboard() {
     drawCategories(payload.categories, currency);
     drawQuickRead(stats, payload.categories || [], payload.workflow || {}, currency);
     drawWorkflow(payload, stats, currency);
-    $('public-source-description').textContent = source === 'AUTOINSIGHT_HISTORICAL'
-        ? 'Pre-generated synthetic historical transactions · INR · not live activity.'
-        : 'Live simulated marketplace activity · INR · fictional transactions.';
+    $('public-source-description').textContent = 'Synthetic marketplace activity · INR · payment outcomes are simulated.';
     const sourceRefresh = payload.workflow?.latest_run?.finished_at;
     $('public-refresh-label').textContent = sourceRefresh
-      ? `Latest ${source === 'AUTOINSIGHT_HISTORICAL' ? 'historical seed' : 'marketplace pipeline'} run: ${new Date(sourceRefresh).toLocaleString()}`
+      ? `Latest marketplace pipeline run: ${new Date(sourceRefresh).toLocaleString()}`
       : 'No source-specific processing run has been recorded yet.';
   } catch (error) {
     $('public-kpi-grid').innerHTML = `<article class="decision-kpi kpi-coral">Analytics temporarily unavailable: ${esc(error.message)}</article>`;
@@ -153,7 +149,6 @@ function setDateDefaults() {
   const iso = date => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
   $('report-start').value = iso(start); $('report-end').value = iso(end);
 }
-$('public-source-select').addEventListener('change', event => { source = event.target.value; resetReport(); loadPublicDashboard(); });
 $('public-refresh-button').addEventListener('click', loadPublicDashboard);
 $('generate-report-button').addEventListener('click', generateReport);
 $('download-report-button').addEventListener('click', downloadReport);

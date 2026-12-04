@@ -58,7 +58,7 @@ def test_due_order_query_skips_future_due_rows_and_is_bounded():
                     OrderItem(order_id=future.id, product_id=product.id, quantity=1, unit_price=100, line_total=100)])
         db.commit()
 
-        result = process_due_order_lifecycle(db, min_order_id=0, now=now)
+        result = process_due_order_lifecycle(db, min_order_id=-1, now=now)
         assert result["status"] == "disabled"
         result = process_due_order_lifecycle(db, min_order_id=legacy.id, now=now)
         assert result["advanced"] == 1

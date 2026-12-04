@@ -55,11 +55,10 @@ class ProductCreate(BaseModel):
 
 
 class SimulationBatchRequest(BaseModel):
-    count: int = Field(default=50, ge=1, le=250)
-    period: str = Field(default="daily", pattern="^(daily|weekly|monthly)$")
-    period_start: str | None = Field(default=None, pattern="^\\d{4}-\\d{2}-\\d{2}$")
+    count: int = Field(default=50, ge=25, le=100)
     payment_failure_rate: float = Field(default=0.06, ge=0, le=1)
     cancellation_rate: float = Field(default=0.04, ge=0, le=1)
+    quality_scenario_rate: float = Field(default=0.03, ge=0, le=0.1)
     seed: int | None = None
 
 

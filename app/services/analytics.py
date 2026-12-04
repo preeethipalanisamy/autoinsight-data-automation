@@ -11,7 +11,7 @@ from app.services.monitoring import evaluate_monitoring_alerts
 def overview(db: Session) -> dict:
     result = []
     excluded = ("cancelled", "canceled", "payment_failed")
-    for source in ("AUTOINSIGHT_HISTORICAL", "AUTOINSIGHT_SYNTHETIC"):
+    for source in ("AUTOINSIGHT_SYNTHETIC",):
         row = db.execute(select(
             func.count(AnalyticsOrderFact.id),
             func.sum(case((AnalyticsOrderFact.order_status.not_in(excluded), 1), else_=0)),
@@ -28,15 +28,16 @@ def overview(db: Session) -> dict:
     operational_orders = int(db.scalar(select(func.count(Order.id))) or 0)
     active_skus = int(db.scalar(select(func.count(Inventory.id))) or 0)
     low_stock = int(db.scalar(select(func.count(Inventory.id)).where(Inventory.quantity_available <= Inventory.reorder_level)) or 0)
-    latest = db.scalar(select(PipelineRun).where(PipelineRun.status == "success").order_by(PipelineRun.finished_at.desc()).limit(1))
+    latest = db.scalar(select(PipelineRun).where(PipelineRun.status == "success",
+        PipelineRun.run_type == "incremental").order_by(PipelineRun.finished_at.desc()).limit(1))
     return {"sources": result, "operational_order_count": operational_orders, "active_sku_count": active_skus,
         "low_stock_sku_count": low_stock, "last_successful_refresh": latest.finished_at.isoformat() if latest and latest.finished_at else None,
-        "data_note": "Historical simulation records are synthetic; marketplace records are simulated customer activity. The two sources are reported separately."}
+        "data_note": "All reported order analytics come from the single AutoInsight synthetic marketplace source."}
 
 
 def public_workflow_summary(db: Session, source_id: str) -> dict:
     """Return source-scoped, non-identifying workflow counts without reading fact rows."""
-    raw_entity = "historical_orders" if source_id == "AUTOINSIGHT_HISTORICAL" else "orders"
+    raw_entity = "orders"
     raw_total = select(func.count(RawSourceRecord.id)).where(
         RawSourceRecord.source_id == source_id, RawSourceRecord.entity_name == raw_entity
     ).scalar_subquery()
@@ -64,10 +65,7 @@ def public_workflow_summary(db: Session, source_id: str) -> dict:
     row = db.execute(select(raw_total, fact_total, issue_total,
                             fact_missing_snapshot, snapshot_missing_fact)).one()
     raw_count, fact_count, issue_count, fact_missing, snapshot_missing = (int(x or 0) for x in row)
-    run_type = {
-        "AUTOINSIGHT_SYNTHETIC": "incremental",
-        "AUTOINSIGHT_HISTORICAL": "synthetic_history_seed",
-    }[source_id]
+    run_type = "incremental"
     latest = db.scalar(select(PipelineRun).where(PipelineRun.run_type == run_type)
                        .order_by(PipelineRun.started_at.desc()).limit(1))
     return {

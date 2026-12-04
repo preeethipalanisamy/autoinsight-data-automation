@@ -132,8 +132,9 @@ $('run-pipeline-button').addEventListener('click',async()=>{
 $('generate-batch-button').addEventListener('click',async()=>{
   const button=$('generate-batch-button'); setBusy(button,true,'Generating bounded batch…');
   try {
-    const result=await api('/api/admin/simulator/batch',{method:'POST',body:JSON.stringify({count:Number($('batch-count').value),period:$('batch-period').value,period_start:$('batch-period-start').value||null,payment_failure_rate:Number($('failure-rate').value),cancellation_rate:Number($('cancellation-rate').value)})});
-    $('simulator-message').textContent=`Created ${number(result.created)} simulated orders · ${number(result.payment_failed)} payment failures · ${number(result.cancelled)} cancellations. Run the pipeline when you are ready to process them.`;
+    const result=await api('/api/admin/simulator/batch',{method:'POST',body:JSON.stringify({count:Number($('batch-count').value),payment_failure_rate:Number($('failure-rate').value)/100,cancellation_rate:Number($('cancellation-rate').value)/100,quality_scenario_rate:Number($('quality-rate').value)/100})});
+    const pipeline=result.pipeline||{};
+    $('simulator-message').textContent=`Created ${number(result.created)} orders · ${number(result.payment_failed)} payment failures · ${number(result.cancelled)} cancellations · ${number(result.quality_scenarios)} labeled quality cases. Analytics processing: ${pipeline.status||'pending'} (${number(pipeline.records_loaded)} new facts).`;
     toast('Synthetic batch created.'); await loadDashboard(activeTab==='orders');
   } catch(error) { $('simulator-message').textContent=error.message; $('simulator-message').classList.add('error'); }
   finally { setBusy(button,false,'Generate batch'); }
@@ -159,5 +160,8 @@ $('management-content').addEventListener('click',async event=>{
   } catch(error) { toast(error.message); }
 });
 document.querySelectorAll('[data-admin-tab]').forEach(button=>button.addEventListener('click',()=>loadManagementTab(button.dataset.adminTab)));
-const today=new Date(); $('batch-period-start').value=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+for (const [id, outputId, suffix] of [['batch-count','batch-count-value',''],['failure-rate','failure-rate-value','%'],['cancellation-rate','cancellation-rate-value','%'],['quality-rate','quality-rate-value','%']]) {
+  const slider=$(id), output=$(outputId); const update=()=>{output.value=`${slider.value}${suffix}`;output.textContent=output.value;};
+  slider.addEventListener('input',update); update();
+}
 if(token) { showApp(); loadDashboard(true); } else showLogin();

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models import AnalyticsOrderFact, DataQualityIssue, PipelineRun
 
-SUPPORTED_SOURCES = {"AUTOINSIGHT_HISTORICAL": "INR", "AUTOINSIGHT_SYNTHETIC": "INR"}
+SUPPORTED_SOURCES = {"AUTOINSIGHT_SYNTHETIC": "INR"}
 EXCLUDED_STATUSES = {"cancelled", "canceled", "payment_failed"}
 
 
@@ -97,8 +97,7 @@ def build_business_report(db: Session, source_id: str, start_date: date, end_dat
         DataQualityIssue.created_at >= start_dt,
         DataQualityIssue.created_at < end_exclusive
     )) or 0)
-    run_type = {"AUTOINSIGHT_HISTORICAL": "synthetic_history_seed",
-                "AUTOINSIGHT_SYNTHETIC": "incremental"}[source_id]
+    run_type = "incremental"
     run_rows = db.execute(select(PipelineRun.status, func.count(PipelineRun.id))
         .where(PipelineRun.run_type == run_type,
                PipelineRun.started_at >= start_dt, PipelineRun.started_at < end_exclusive)
@@ -127,7 +126,7 @@ def build_business_report(db: Session, source_id: str, start_date: date, end_dat
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "period": {"start_date": start_date.isoformat(), "end_date": end_date.isoformat()},
         "source": {"source_id": source_id, "currency_code": SUPPORTED_SOURCES[source_id],
-                   "data_classification": "synthetic simulation" if source_id == "AUTOINSIGHT_SYNTHETIC" else "historical dataset"},
+                   "data_classification": "synthetic simulation"},
         "definitions": {
             "eligible_item_order_value": "Sum of order-level item values excluding cancelled, canceled and payment_failed orders.",
             "orders": "Count of analytical order facts in the selected source and date range.",
@@ -147,7 +146,7 @@ def build_business_report(db: Session, source_id: str, start_date: date, end_dat
         "business_observations": insights,
         "limitations": [
             "Order value is an analytical item-order value, not accounting revenue or profit.",
-            "The report is restricted to one source; INR synthetic data and BRL historical data are never combined.",
+            "All reported activity is synthetic marketplace simulation and is not real customer or payment activity.",
             "Observations are deterministic rules over the displayed metrics, not causal explanations or forecasts."
         ]
     }
