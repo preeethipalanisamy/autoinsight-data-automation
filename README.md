@@ -73,7 +73,7 @@ Administrators can generate a manually triggered batch with any whole-number siz
 
 The operational order tables remain the source of truth for marketplace activity. The incremental pipeline maps each order to an order-grain `analytics_order_facts` record and retains a compact `raw_source_records` snapshot for traceability. The analytical record carries the source ID, source order key, order and payment status, order value, item count, customer key, seller/category summaries, category value allocation, and relevant timestamps.
 
-The active public source is `AUTOINSIGHT_SYNTHETIC`. AutoInsight Historical is not an active analytics source in this release. Legacy Olist archive material is outside the active public dashboard and remains separate from the synthetic marketplace.
+The active public source is `AUTOINSIGHT_SYNTHETIC`. AutoInsight Historical is not an active analytics source in this release. No Olist CSV dataset or Olist-derived analytical findings are included in this package. Legacy Olist compatibility code and archive handling remain outside the active public dashboard and are not used by the V22 synthetic workflow.
 
 ### 3. Validate, reconcile, and record pipeline evidence
 
@@ -130,7 +130,7 @@ The public dashboard and business report use the same source and eligibility rul
 | Hosting | Render web service, configured for one Uvicorn worker and manual deployment |
 | Testing | Pytest, FastAPI test client, isolated SQLite fixtures, and mocked external QStash signature checks |
 
-Pandas is retained for legacy/local historical-file utilities and is imported only when that optional ingestion path is invoked. The live synthetic marketplace pipeline uses bounded SQLAlchemy reads and does not build a large dataframe.
+The live V22 synthetic marketplace pipeline uses bounded SQLAlchemy reads and does not build a large dataframe. Legacy Olist compatibility modules remain isolated from the active public analytics workflow.
 
 ## Resource-aware design
 
@@ -200,7 +200,7 @@ Back up the intended database first and verify the local `DATABASE_URL` points t
 
 ## Deployment notes
 
-`render.yaml` describes the Python web service, health check, one-worker start command, and production environment settings. It has `autoDeploy: false`, so a GitHub upload does not itself deploy the release. Use the intended branch and trigger a manual Render deployment, then check build/runtime logs and `/ready`.
+`render.yaml` describes the Python web service, health check, one-worker start command, and production environment settings. It has `autoDeploy: false`; deployments are initiated manually in the hosting environment, followed by build/runtime log and `/ready` verification.
 
 QStash remains disabled until the signed destination, current/next signing keys, enable flag, and reset-generated order boundary are set in Render. The QStash API token is used locally by `scripts/sync_qstash_schedule.py` to create or remove the schedule; it does not belong in Render or GitHub. See the operational checklist for exact sequencing and troubleshooting:
 
