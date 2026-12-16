@@ -1,238 +1,124 @@
-# AutoInsight Market — Data Automation & Marketplace Intelligence
+# AutoInsight Market | Marketplace Analytics & Data Automation
 
-**Website:** [https://autoinsight-market.onrender.com](https://autoinsight-market.onrender.com)  
-**Release:** V23.0.0  
-**Data classification:** Synthetic marketplace simulation; no real payment or fulfillment activity
+**Live website:** [https://autoinsight-market.onrender.com](https://autoinsight-market.onrender.com)  
+**Project:** A synthetic e-commerce marketplace and automated analytics workflow  
+**Data:** Fictional transactions, customers, sellers, payments, inventory, and fulfillment events
 
-AutoInsight is an end-to-end analytics portfolio project built around a fictional e-commerce marketplace. It demonstrates how I approach the work of turning operational activity into governed, traceable, decision-ready information: define the business questions, model the transaction grain, validate records, process changes incrementally, establish KPI rules, and present results with their limitations visible.
+AutoInsight demonstrates how marketplace activity can be turned into consistent, traceable business reporting. The storefront and operational processes create simulated activity; a governed data pipeline validates and models that activity; and an analytics workspace summarizes it using explicit KPI rules.
 
-The project combines a customer-facing storefront, an administrator operations area, an incremental data pipeline, and a read-only analytics experience. It is designed to demonstrate analytical judgment and engineering awareness together—not to imply that simulated activity represents a real business or that descriptive reporting is predictive AI.
+The project is designed to show analytical thinking across the full workflow: defining the business questions, choosing the order as the analytical grain, setting eligibility rules, checking source-to-fact coverage, automating repeatable processing, and explaining what the resulting measures can and cannot support.
 
-## Project at a glance
+## Project experience
 
-| Area | Approach |
-| --- | --- |
-| Business setting | Fictional, multi-seller e-commerce marketplace with INR-denominated catalog prices |
-| Active analytics source | `AUTOINSIGHT_SYNTHETIC` only |
-| Transaction sources | Customer checkouts, manually generated Admin batches, and at most one synthetic order per 30-minute slot |
-| Analytical grain | One governed fact per order, with category allocations and order-level lineage |
-| Transform cadence | Admin batches process immediately; a signed QStash callback runs every 30 minutes for bounded order generation, lifecycle processing, and incremental analytics |
-| Reporting | SQL-based order, value, monthly trend, category, quality, and pipeline measures |
-| Deployment profile | FastAPI on Render, PostgreSQL on Neon, optional QStash schedule, one web worker |
-| Interpretation | Descriptive analytics over synthetic data; not causal, forecast, or actual financial reporting |
+### Marketplace storefront
 
-## The analytical problem
+Customers can browse a multi-seller catalog and place simulated orders. Checkout records successful and failed payment outcomes without using a real payment service. This creates operational events for the analytics workflow to process.
 
-An e-commerce interface produces operational records, but those records are not automatically useful for business decisions. They must be connected to a clear grain, checked for validity, reconciled to their source evidence, and aggregated using consistent metric definitions.
+![AutoInsight marketplace storefront with products across several categories](docs/images/marketplace-storefront.png)
 
-AutoInsight makes that workflow visible. It lets a reviewer follow an order from customer or Admin activity through its operational record, retained source snapshot, analytical fact, and dashboard/report output. It also keeps operational management in Admin and presents the public analytics area as a read-only decision workspace.
+### Analytics overview
 
-### Questions the analysis supports
+The overview presents source-scoped order, value, average order value, snapshot coverage, monthly performance, and category mix. It is intended to help a reviewer understand the current activity and the reporting basis quickly.
 
-- How many order facts were recorded, and how many qualify for eligible order-value reporting?
-- What is eligible item order value and average order value for the selected synthetic source?
-- How do order volume and eligible value move by month?
-- Which product categories contribute the most eligible item order value?
-- What cancellation and payment-failure activity is visible in the selected period?
-- Do order facts reconcile to retained source snapshots?
-- When did the incremental pipeline last run, and did it load, update, or reject records?
-- How many SKUs are at or below their configured reorder points?
+![Analytics overview with business snapshot, monthly performance, and category mix](docs/images/analytics-overview.png)
 
-These are descriptive and operational questions. The project does not estimate profit because product cost and margin data are not modeled, and it does not infer causality or forecast future demand.
+The supplied analytics capture contains **one analytical order** and **₹1,905.88** in eligible item order value. It illustrates how the dashboard responds to processed data; one order is far too little evidence for a reliable trend, category conclusion, or business recommendation.
 
-## End-to-end data workflow
+### Traceable data workflow
+
+The workflow view exposes the stages from source collection through preparation, validation, analysis, and reporting. Counts and run evidence help distinguish a completed data process from an empty or unprocessed source.
+
+![Data workflow stages and recorded pipeline evidence](docs/images/data-workflow.png)
+
+### Reports and findings
+
+Date-bounded reports reuse the dashboard’s metric rules and provide a shareable summary and CSV output. Observations are generated from displayed measures and are labeled as descriptive; they are not causal explanations or forecasts.
+
+![Date-bounded report with KPI summary and business observations](docs/images/reports-findings.png)
+
+### Admin order operations
+
+Admin is the operational workspace for orders, inventory, sellers, customers, payments, manual synthetic batch generation, and pipeline runs. Separating these controls from public analytics keeps the reporting experience read-only.
+
+![Admin view showing pipeline and batch controls alongside order operations](docs/images/admin-order-operations.png)
+
+## How activity becomes analysis
 
 ```mermaid
 flowchart LR
-    C[Customer checkout] --> O[Operational orders, items, payments]
-    A[Admin batch: 25–100 orders] --> O
-    M[Admin: Run pipeline] --> P[Incremental pipeline]
-    B[Admin batch completion] --> P
-    Q[Hourly signed QStash callback] --> L[Advance due order stages]
-    Q --> P
-    O --> P
-    P --> V[Validate and map order grain]
-    V --> R[Retained raw order snapshots]
-    V --> F[Analytics order facts]
-    V --> W[Watermark and pipeline run history]
-    V --> DQ[Recorded data-quality events]
-    F --> SQL[SQL aggregates and date-scoped reports]
-    R --> LIN[Snapshot-to-fact reconciliation]
-    LIN --> PUB[Public Data to Decisions dashboard]
-    SQL --> PUB
-    W --> PUB
+    A[Customer checkout] --> O[Operational orders, items, payments]
+    B[Admin-generated batch] --> O
+    C[Scheduled synthetic order] --> O
+    O --> P[Bounded incremental pipeline]
+    P --> V[Validate and map to order grain]
+    V --> S[Retained source snapshot]
+    V --> F[Analytics order fact]
+    P --> Q[Watermark, run history, quality events]
+    F --> SQL[SQL KPI and category aggregates]
+    S --> R[Snapshot-to-fact reconciliation]
+    SQL --> D[Analytics dashboard and report]
+    R --> D
+    Q --> D
 ```
 
-### 1. Collect operational activity
+The active analytics source is `AUTOINSIGHT_SYNTHETIC`. Each governed fact represents one order and retains the source order key. The pipeline also records a compact source snapshot so that analytical facts can be reconciled to the activity from which they were derived.
 
-The storefront supports account registration, product browsing, and simulated checkout outcomes. A successful simulated payment records a paid order and reserves inventory. A declined payment is recorded as `payment_failed` and leaves stock unchanged. These are application simulations; no card, UPI, cash, payment processor, or real money is involved.
+The synthetic pipeline uses SQLAlchemy with bounded database reads. A composite timestamp-and-ID cursor resumes incremental processing; uniqueness rules and upserts make repeated processing safe; reconciliation can identify missing fact or snapshot representations. Each invocation processes at most 100 orders. Validation rejects orders without line items or with negative monetary values and records quality events for review.
 
-Administrators can generate a manually triggered batch with any whole-number size from 25 through 100. The API enforces the same bounds as the slider. Generated transactions use non-login synthetic customer profiles, active products with available stock, current timestamps, and configurable payment-failure, cancellation, and quality-training rates. Batch generation is not scheduled and is not available in public Analytics.
+Business metrics are calculated with database-side SQL aggregates rather than transferring the full order history into application memory. **Pandas is not used in the active synthetic-order workflow.** It remains in an optional legacy historical-file ingestion path, separate from the live synthetic analytics source.
 
-### 2. Preserve source evidence and build the analytical fact
+## KPI framework
 
-The operational order tables remain the source of truth for marketplace activity. The incremental pipeline maps each order to an order-grain `analytics_order_facts` record and retains a compact `raw_source_records` snapshot for traceability. The analytical record carries the source ID, source order key, order and payment status, order value, item count, customer key, seller/category summaries, category value allocation, and relevant timestamps.
-
-The active public source is `AUTOINSIGHT_SYNTHETIC`. AutoInsight Historical is not an active analytics source in this release. Legacy Olist archive material is outside the active public dashboard and remains separate from the synthetic marketplace.
-
-### 3. Validate, reconcile, and record pipeline evidence
-
-The pipeline checks that an order has line items and that order/item monetary values are non-negative. Rejected records produce source-scoped quality events rather than silently entering the governed fact layer. A batch can also emit optional `SIMULATED_*` quality-training warnings; those demonstrate the event-reporting workflow and do **not** corrupt an order or represent an ETL-detected defect in a deliberately damaged source row.
-
-The pipeline uses a composite `(updated_at, id)` watermark and a uniqueness constraint on `(source_id, source_order_id)`. This supports repeatable upserts and avoids reloading the full order history on each run. It also reconciles missing fact/snapshot representations so late-arriving or partially missing records can be recovered. Each invocation reads no more than 100 orders and records run status, duration, counts, and error details.
-
-### 4. Aggregate in SQL and report the definitions
-
-The public dashboard reads a compact, source-scoped payload. Monthly trends, category allocations, and headline measures are calculated in SQL instead of transferring every fact row to the browser. Date-bounded reports include KPI definitions, observations, pipeline-run counts, and stated limitations. CSV output is available for the supported synthetic source and bounded reporting periods.
-
-The dashboard’s workflow indicators compare order-level fact and raw-snapshot keys. This is order-level lineage and coverage—not column-level lineage or a full source-system audit trail.
-
-### 5. Automate collection and order stages without a resident worker
-
-Admin-generated batches run one incremental pipeline pass immediately after generation. On the hosted Render profile, in-process scheduling is disabled. A customer checkout is collected by the next 30-minute signed QStash callback; an administrator can also run the pipeline manually between callbacks. When enabled, each callback creates no more than one idempotent synthetic order for its UTC half-hour slot.
-
-The same QStash callback checks due paid, processing, or shipped orders and advances at most 40 per request. Due times vary by seller service tier, product handling profile, category, and quantity. One callback runs every 30 minutes. It creates at most one idempotent synthetic order per slot, tops up only below-reorder inventory with a maximum of 20 units per SKU and a 3-day restock cooldown, processes up to 40 due transitions, and runs one incremental page capped at 100 orders. The callback verifies QStash signatures; continuous generation remains disabled until explicitly enabled in Render.
-
-## KPI definitions and interpretation
-
-| Measure | Definition used in V23 | Interpretation limit |
+| KPI | Definition | Business use |
 | --- | --- | --- |
-| Analytical orders | Count of order-grain facts in the source and date scope | Includes orders later excluded from eligible value calculations |
-| Eligible orders | Facts whose order status is not `cancelled`, `canceled`, or `payment_failed` | Status-based eligibility; not a settlement or accounting rule |
-| Eligible item order value | Sum of order-level item values for eligible orders | INR simulation value; not revenue recognition, profit, or cash collected |
-| Average order value | Eligible item order value divided by eligible orders | Zero when no eligible orders exist; not computed from failed/cancelled order values |
-| Cancellation rate | Cancelled/canceled order facts divided by all analytical order facts in scope | Payment-failed orders are not counted as cancellations |
-| Monthly order volume | Count of facts grouped by order month | Includes all statuses; read beside eligible value, which excludes ineligible statuses |
-| Category mix | Category-level value allocations for eligible facts | Allocation comes from ordered item line values; it is not inventory sell-through forecasting |
-| Snapshot coverage | Facts with a matching retained raw order snapshot divided by fact count | Null when there are no facts; order-level matching only |
-| Low-stock SKUs | Active inventory rows where available quantity is at or below reorder level | Operational threshold signal, not a purchase recommendation model |
+| Analytical orders | Count of order-grain facts in the selected source and period | Shows recorded activity volume; read alongside status mix. |
+| Eligible item order value | Sum of item order values excluding cancelled and payment-failed orders | Supports a consistent view of order value under the project’s status rules. It is not accounting revenue. |
+| Average order value | Eligible item order value divided by eligible orders | Helps compare basket value over time or between segments when the sample is large enough. |
+| Cancellation rate | Cancelled orders divided by all analytical orders in scope | Can prompt investigation of cancellation drivers and operational friction. |
+| Payment failures | Count of orders with a simulated failed payment | Helps monitor checkout outcomes in the simulation; it is not a gateway decline analysis. |
+| Category mix | Eligible item value allocated to product categories | Helps identify where recorded demand is concentrated and where merchandising or stock review may be useful. |
+| Snapshot coverage | Analytical facts with a matching retained order snapshot divided by fact count | Indicates whether the analytical layer can be traced to retained source evidence. |
+| Low-stock SKUs | Active products at or below their configured reorder threshold | Flags inventory records for operational review; it is not a demand forecast. |
 
-The public dashboard and business report use the same source and eligibility rules. Results should be read alongside the synthetic-data notice and pipeline freshness indicator.
+Cancelled and payment-failed orders are excluded from eligible item order value and average order value. The dashboard and reports use the same source and eligibility rules so the same period can be interpreted consistently. When there are no orders, ratio measures are not meaningful; when volumes are small, apparent percentages and category concentrations are especially unstable.
 
-## Product and operational experience
+## Automation and operational logic
 
-- **Marketplace:** colorful storefront, category browsing, product details, account creation, bag, simulated checkout, and order tracking.
-- **Data to Decisions:** read-only analytics for the single synthetic source, with a business snapshot, trends, category performance, report findings, and a traceable workflow view.
-- **Admin:** marketplace orders, products and inventory, sellers, customers, payments, manual synthetic batch generation, and pipeline operations.
-- **Inventory:** opening stock and reorder levels use repeatable category-based profiles. Successful payments reserve stock; failed payments do not; eligible cancellations restore stock. Scheduled simulation can record capped, cooldown-protected fictional restocks.
-- **Order lifecycle:** paid orders receive seller- and product-sensitive due times; transitions are processed only after becoming due. These simulated stages are not delivery promises or carrier tracking.
+- Admin can manually generate a batch of 25–100 simulated orders and choose payment-failure, cancellation, and quality-training rates. Batch creation is restricted to Admin.
+- A QStash callback is configured for a 30-minute interval. When continuous generation is enabled, it creates at most one idempotent synthetic order per time slot, then processes due order stages and runs incremental analytics.
+- Order progression is time-gated and varies with seller service and product handling profiles. The callback processes at most 40 due lifecycle transitions per invocation.
+- Successful simulated checkouts reserve inventory; failed payments do not. Eligible cancellations restore reserved stock.
+- Scheduled replenishment is fictional and bounded: only low-stock items are considered, each top-up is capped at 20 units, and a three-day cooldown applies per product. These events do not represent supplier purchases.
 
-## Architecture and technology
+These controls automate repeatable data collection, status progression, validation, aggregation, and reporting. They can reduce recurring manual steps, but no measured time saving or real commercial impact is claimed.
 
-| Layer | Components |
-| --- | --- |
-| Web application | Python 3.13, FastAPI, Uvicorn, Pydantic |
-| Data access | SQLAlchemy ORM, Alembic migrations |
-| Persistent database | PostgreSQL on Neon for the hosted deployment; SQLite is available for local development and isolated tests |
-| Analytical model | `analytics_order_facts`, `raw_source_records`, `pipeline_runs`, `pipeline_watermarks`, `data_quality_issues` |
-| User interface | HTML, CSS, and JavaScript storefront, Admin console, and public analytics dashboard |
-| Scheduled delivery | Optional Upstash QStash signed HTTP schedule |
-| Hosting | Render web service, configured for one Uvicorn worker and manual deployment |
-| Testing | Pytest, FastAPI test client, isolated SQLite fixtures, and mocked external QStash signature checks |
+## Decisions the analysis can inform
 
-Pandas is retained for legacy/local historical-file utilities and is imported only when that optional ingestion path is invoked. The live synthetic marketplace pipeline uses bounded SQLAlchemy reads and does not build a large dataframe.
+With a larger and sufficiently varied dataset, the measures can support questions such as:
+
+- Which categories merit a closer merchandising or inventory review?
+- Are failed payments or cancellations changing over time?
+- Are order values and volumes moving in the same direction?
+- Which orders are eligible under the current reporting rules, and can their facts be traced to source snapshots?
+- Which products have reached configured reorder thresholds and should be reviewed by an operations owner?
+
+The dashboard is decision support, not an autonomous purchasing or strategy system. Category concentration should be checked against stock availability, margin, seasonality, and other business context before action.
 
 ## Resource-aware design
 
-The hosted profile aims to leave headroom within the project’s free-tier constraints rather than run continuously at the limits:
+The hosted workflow favors small, bounded work: one web worker, no resident order-generation worker, at most one generated order per scheduled slot, up to 100 orders per pipeline run, compact SQL aggregates, and cached analytics responses. QStash invokes the scheduled work instead of maintaining a continuously running process.
 
-- **Render:** one Uvicorn worker; no in-process order simulator or pipeline scheduler; bounded batch, pipeline, and lifecycle work. The design aims to fit the 512 MB instance, but actual memory peaks must be checked in Render metrics.
-- **Neon:** incremental reads, a maximum of 100 analytical orders per run, source-scoped queries, compact SQL aggregates, and a 90-second dashboard cache. These choices reduce transfer; they cannot guarantee usage below a monthly allowance under unrestricted public traffic.
-- **QStash:** one active half-hour schedule means 48 planned deliveries per day, with at most one retry configured per delivery. Retries and other QStash activity also use the account quota, so leave a buffer and monitor the Upstash usage panel.
-- **No public polling:** the analytics view is read-only and uses manual refresh with HTTP caching; it does not continuously poll for new data.
+These choices are intended to moderate Render memory use, Neon network transfer, and scheduled-message volume. They are design controls, not guarantees of staying below a provider’s free-tier allowance. Actual usage depends on traffic, database behavior, retries, and configuration and should be judged from the provider usage metrics.
 
-These are design safeguards, not measured guarantees. Monitor Render memory, Neon transfer, and QStash delivery/message usage while the public site is in use.
+## Scope and limitations
 
-## Local setup
+- All marketplace data and activity are synthetic. No real customers, payments, suppliers, carriers, or deliveries are involved.
+- Order value is an item-level analytical measure, not recognized revenue, cash collected, profit, or margin.
+- Lifecycle stages and restocks are simulations, not shipping confirmations or purchase orders.
+- Findings are descriptive and rule-based. The project does not currently provide causal analysis, an experiment framework, fraud detection, or a demand forecast.
+- A small simulated dataset cannot establish statistically reliable patterns. Interpret trends and rates only after enough observations have accumulated.
+- The screenshots are point-in-time examples. The analytics and report screenshots show a one-order snapshot and should not be read as evidence of sustained performance.
 
-### Requirements
+## Technology in the analytical workflow
 
-- Python 3.13 (the Render blueprint pins 3.13.5)
-- Git, if cloning the repository
-- A local SQLite database for a quick development run, or a PostgreSQL connection string for a deliberately configured database
-
-### Windows PowerShell
-
-From the repository root—the folder containing `app`, `scripts`, and `requirements.txt`:
-
-```powershell
-py -3.13 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-Copy-Item .env.example .env
-```
-
-Review `.env` before starting. The example uses local SQLite and development settings. Keep `.env` local; it is excluded from Git. Never put production database credentials, `APP_SECRET`, administrator passwords, QStash tokens, or signing keys in the README or repository.
-
-Start the application:
-
-```powershell
-uvicorn app.main:app --reload
-```
-
-Open `http://127.0.0.1:8000/` for the marketplace, `/dashboard` for public analytics, and `/admin` for marketplace operations. `/ready` checks whether the configured database is reachable. On a fresh local development database, the application initializes the schema and reference catalog at startup.
-
-### Run tests
-
-```powershell
-python -m pytest
-```
-
-The automated tests cover API integration, payment and inventory behavior, pipeline idempotency and reconciliation, source validation, bounded batches, report consistency, reset scope, order-lifecycle timing/bounds, QStash schedule configuration, and UI safety checks. Test fixtures use an isolated SQLite database; QStash signature verification is mocked in the callback test. Passing local tests does not establish that a particular Render deployment, Neon branch, or live QStash schedule is configured correctly.
-
-## Administration and clean-start reset
-
-Admin batch generation is manual and bounded to 25–100 requested orders. The resulting orders may include simulated payment failures, cancellations, and labeled quality-training events. Always inspect the API response and pipeline run before retrying a batch; the orders may already have committed if subsequent analytics processing failed.
-
-V23 is designed to start on a **new Neon database**. The old project database remains untouched when Render uses the new connection string. On first startup, migrations and reference data are created; order history starts empty. Follow [the new database deployment guide](docs/v23/NEW_DATABASE_DEPLOYMENT.md). Do not run the clean-reset utility against the old Neon database for this launch.
-
-The optional clean-start utility is still an explicit operation for a database you deliberately choose to reset. It previews by default:
-
-```powershell
-python scripts/reset_marketplace.py
-```
-
-Applying the reset requires both flags:
-
-```powershell
-python scripts/reset_marketplace.py --apply --confirm-clean-reset
-```
-
-Back up the intended database first and verify the local `DATABASE_URL` points to the intended Neon project and branch. The reset clears marketplace orders and dependent events, AutoInsight synthetic/historical analytical activity and incremental state, and scheduled batch history. It preserves customers, sellers, categories, products, administrator accounts, inventory rows, and unrelated Olist archive records; product stock is restored from the category-based opening profile. The output includes an order-ID activation boundary for lifecycle configuration. The reset does not alter Render settings or delete QStash schedules.
-
-## Deployment notes
-
-`render.yaml` describes the Python web service, health check, one-worker start command, and production environment settings. It has `autoDeploy: false`, so a GitHub upload does not itself deploy the release. Use the intended branch and trigger a manual Render deployment, then check build/runtime logs and `/ready`.
-
-QStash remains inactive until the signed destination, current/next signing keys, enable flags, and order boundary are set in Render. For a new database, set the lifecycle boundary to `0`. The sync script installs a single callback schedule at the configured interval (30 minutes by default) and retires the old V22 hourly schedule. The QStash API token is used locally by `scripts/sync_qstash_schedule.py`; it does not belong in Render or GitHub. See the V23 deployment guide for exact sequencing.
-
-- [V22 technical architecture](docs/v22/TECHNICAL_ARCHITECTURE.md)
-- [V23 technical architecture](docs/v23/TECHNICAL_ARCHITECTURE.md)
-- [V23 new Neon database deployment](docs/v23/NEW_DATABASE_DEPLOYMENT.md)
-- [V23 release notes](docs/v23/RELEASE_NOTES.md)
-- [Execution and troubleshooting reference](docs/v22/EXECUTION_TROUBLESHOOTING.md)
-- [V22 release notes](docs/v22/RELEASE_NOTES.md)
-- [Interview preparation](docs/v22/INTERVIEW_PREPARATION.md)
-
-## What this project demonstrates
-
-This project is intended to show how I connect analytical choices to operational constraints:
-
-1. **Start with a decision question.** Separate marketplace operations from public business reporting and identify which measures help a reviewer interpret performance.
-2. **Choose and enforce the grain.** Model one fact per order, preserve source keys, and document how order-level values relate to item/category detail.
-3. **Make metric rules explicit.** Exclude failed and canceled orders from eligible value, define AOV from eligible orders, and avoid labeling simulated order value as realized revenue or profit.
-4. **Treat quality and lineage as part of the analysis.** Retain snapshots, reconcile them to facts, record rejected records and training events, and expose pipeline freshness and run outcomes.
-5. **Design for repeatable processing.** Use a composite watermark, uniqueness constraints, reconciliation, and bounded pages rather than repeated full-history reloads.
-6. **Communicate limits with the result.** Mark the dataset synthetic, keep the public view source-specific, and state where the analysis is descriptive, operational, or simulated.
-7. **Account for the environment.** Keep workers and batches bounded, avoid public polling, and monitor database transfer, memory, and scheduled-message usage.
-
-## Limitations and interpretation
-
-- All marketplace orders, customers, sellers, products, payments, quality-training cases, and fulfillment events are fictional or simulated.
-- No live payment gateway, fraud model, shipping carrier, geocoding, email/SMS notification, or real-time customer address workflow is connected.
-- QStash advances simulated status stages based on configured time profiles; it does not prove a package shipped or arrived.
-- The reports are descriptive and rule-based. There is no machine-learning forecast, causal analysis, experimentation framework, or profit calculation.
-- Snapshot coverage is order-level; data quality events are an event history, not a count of currently open defects.
-- Application code and local tests do not verify current cloud environment variables, external account quotas, or live deployment state.
-
-These limits are deliberate: the project prioritizes a defensible, end-to-end analyst workflow over unsupported claims about real-world business performance.
+Python and FastAPI run the application; SQLAlchemy and PostgreSQL support operational storage, incremental fact preparation, and SQL-based analysis; Neon hosts the database; Render hosts the web service; and QStash delivers scheduled callbacks. The primary analytical techniques demonstrated are data modeling, incremental ETL, validation, reconciliation, KPI definition, aggregation, and clear communication of limits.
