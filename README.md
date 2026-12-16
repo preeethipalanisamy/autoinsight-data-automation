@@ -1,7 +1,7 @@
 # AutoInsight Market — Data Automation & Marketplace Intelligence
 
 **Website:** [https://autoinsight-market.onrender.com](https://autoinsight-market.onrender.com)  
-**Release:** V22.0.0  
+**Release:** V23.0.0  
 **Data classification:** Synthetic marketplace simulation; no real payment or fulfillment activity
 
 AutoInsight is an end-to-end analytics portfolio project built around a fictional e-commerce marketplace. It demonstrates how I approach the work of turning operational activity into governed, traceable, decision-ready information: define the business questions, model the transaction grain, validate records, process changes incrementally, establish KPI rules, and present results with their limitations visible.
@@ -14,9 +14,9 @@ The project combines a customer-facing storefront, an administrator operations a
 | --- | --- |
 | Business setting | Fictional, multi-seller e-commerce marketplace with INR-denominated catalog prices |
 | Active analytics source | `AUTOINSIGHT_SYNTHETIC` only |
-| Transaction sources | Customer checkouts and manually generated Admin batches |
+| Transaction sources | Customer checkouts, manually generated Admin batches, and at most one synthetic order per 30-minute slot |
 | Analytical grain | One governed fact per order, with category allocations and order-level lineage |
-| Transform cadence | Admin batches process immediately; hosted customer checkouts are collected by an hourly signed QStash callback or an Admin-triggered run |
+| Transform cadence | Admin batches process immediately; a signed QStash callback runs every 30 minutes for bounded order generation, lifecycle processing, and incremental analytics |
 | Reporting | SQL-based order, value, monthly trend, category, quality, and pipeline measures |
 | Deployment profile | FastAPI on Render, PostgreSQL on Neon, optional QStash schedule, one web worker |
 | Interpretation | Descriptive analytics over synthetic data; not causal, forecast, or actual financial reporting |
@@ -73,7 +73,7 @@ Administrators can generate a manually triggered batch with any whole-number siz
 
 The operational order tables remain the source of truth for marketplace activity. The incremental pipeline maps each order to an order-grain `analytics_order_facts` record and retains a compact `raw_source_records` snapshot for traceability. The analytical record carries the source ID, source order key, order and payment status, order value, item count, customer key, seller/category summaries, category value allocation, and relevant timestamps.
 
-The active public source is `AUTOINSIGHT_SYNTHETIC`. AutoInsight Historical is not an active analytics source in this release. No Olist CSV dataset or Olist-derived analytical findings are included in this package. Legacy Olist compatibility code and archive handling remain outside the active public dashboard and are not used by the V22 synthetic workflow.
+The active public source is `AUTOINSIGHT_SYNTHETIC`. AutoInsight Historical is not an active analytics source in this release. Legacy Olist archive material is outside the active public dashboard and remains separate from the synthetic marketplace.
 
 ### 3. Validate, reconcile, and record pipeline evidence
 
@@ -89,13 +89,13 @@ The dashboard’s workflow indicators compare order-level fact and raw-snapshot 
 
 ### 5. Automate collection and order stages without a resident worker
 
-Admin-generated batches run one incremental pipeline pass immediately after generation. On the hosted Render profile, in-process scheduling is disabled. A customer checkout can be collected by the next hourly signed QStash callback; an administrator can also run the pipeline manually between callbacks.
+Admin-generated batches run one incremental pipeline pass immediately after generation. On the hosted Render profile, in-process scheduling is disabled. A customer checkout is collected by the next 30-minute signed QStash callback; an administrator can also run the pipeline manually between callbacks. When enabled, each callback creates no more than one idempotent synthetic order for its UTC half-hour slot.
 
-The same QStash callback checks due paid, processing, or shipped orders and advances at most 40 per request. Due times vary by seller service tier, product handling profile, category, and quantity. QStash schedules one hourly callback; it does not generate orders and it does not create a separate scheduled message for every order. Signature verification uses the current and next QStash signing keys. The schedule is opt-in and must be configured against the deployed HTTPS endpoint.
+The same QStash callback checks due paid, processing, or shipped orders and advances at most 40 per request. Due times vary by seller service tier, product handling profile, category, and quantity. One callback runs every 30 minutes. It creates at most one idempotent synthetic order per slot, tops up only below-reorder inventory with a maximum of 20 units per SKU and a 3-day restock cooldown, processes up to 40 due transitions, and runs one incremental page capped at 100 orders. The callback verifies QStash signatures; continuous generation remains disabled until explicitly enabled in Render.
 
 ## KPI definitions and interpretation
 
-| Measure | Definition used in V22 | Interpretation limit |
+| Measure | Definition used in V23 | Interpretation limit |
 | --- | --- | --- |
 | Analytical orders | Count of order-grain facts in the source and date scope | Includes orders later excluded from eligible value calculations |
 | Eligible orders | Facts whose order status is not `cancelled`, `canceled`, or `payment_failed` | Status-based eligibility; not a settlement or accounting rule |
@@ -114,7 +114,7 @@ The public dashboard and business report use the same source and eligibility rul
 - **Marketplace:** colorful storefront, category browsing, product details, account creation, bag, simulated checkout, and order tracking.
 - **Data to Decisions:** read-only analytics for the single synthetic source, with a business snapshot, trends, category performance, report findings, and a traceable workflow view.
 - **Admin:** marketplace orders, products and inventory, sellers, customers, payments, manual synthetic batch generation, and pipeline operations.
-- **Inventory:** resettable opening stock and reorder levels use repeatable category-based profiles. Successful payments reserve stock; failed payments do not. Applicable cancellations restore stock.
+- **Inventory:** opening stock and reorder levels use repeatable category-based profiles. Successful payments reserve stock; failed payments do not; eligible cancellations restore stock. Scheduled simulation can record capped, cooldown-protected fictional restocks.
 - **Order lifecycle:** paid orders receive seller- and product-sensitive due times; transitions are processed only after becoming due. These simulated stages are not delivery promises or carrier tracking.
 
 ## Architecture and technology
@@ -130,7 +130,7 @@ The public dashboard and business report use the same source and eligibility rul
 | Hosting | Render web service, configured for one Uvicorn worker and manual deployment |
 | Testing | Pytest, FastAPI test client, isolated SQLite fixtures, and mocked external QStash signature checks |
 
-The live V22 synthetic marketplace pipeline uses bounded SQLAlchemy reads and does not build a large dataframe. Legacy Olist compatibility modules remain isolated from the active public analytics workflow.
+Pandas is retained for legacy/local historical-file utilities and is imported only when that optional ingestion path is invoked. The live synthetic marketplace pipeline uses bounded SQLAlchemy reads and does not build a large dataframe.
 
 ## Resource-aware design
 
@@ -138,7 +138,7 @@ The hosted profile aims to leave headroom within the project’s free-tier const
 
 - **Render:** one Uvicorn worker; no in-process order simulator or pipeline scheduler; bounded batch, pipeline, and lifecycle work. The design aims to fit the 512 MB instance, but actual memory peaks must be checked in Render metrics.
 - **Neon:** incremental reads, a maximum of 100 analytical orders per run, source-scoped queries, compact SQL aggregates, and a 90-second dashboard cache. These choices reduce transfer; they cannot guarantee usage below a monthly allowance under unrestricted public traffic.
-- **QStash:** one active hourly schedule means 24 planned deliveries per day, with at most one retry configured per delivery. Retries and other QStash activity also use the account quota, so leave a buffer and monitor the Upstash usage panel.
+- **QStash:** one active half-hour schedule means 48 planned deliveries per day, with at most one retry configured per delivery. Retries and other QStash activity also use the account quota, so leave a buffer and monitor the Upstash usage panel.
 - **No public polling:** the analytics view is read-only and uses manual refresh with HTTP caching; it does not continuously poll for new data.
 
 These are design safeguards, not measured guarantees. Monitor Render memory, Neon transfer, and QStash delivery/message usage while the public site is in use.
@@ -184,7 +184,9 @@ The automated tests cover API integration, payment and inventory behavior, pipel
 
 Admin batch generation is manual and bounded to 25–100 requested orders. The resulting orders may include simulated payment failures, cancellations, and labeled quality-training events. Always inspect the API response and pipeline run before retrying a batch; the orders may already have committed if subsequent analytics processing failed.
 
-The optional clean-start utility is an explicit database operation, not part of application startup. It previews by default:
+V23 is designed to start on a **new Neon database**. The old project database remains untouched when Render uses the new connection string. On first startup, migrations and reference data are created; order history starts empty. Follow [the new database deployment guide](docs/v23/NEW_DATABASE_DEPLOYMENT.md). Do not run the clean-reset utility against the old Neon database for this launch.
+
+The optional clean-start utility is still an explicit operation for a database you deliberately choose to reset. It previews by default:
 
 ```powershell
 python scripts/reset_marketplace.py
@@ -200,11 +202,14 @@ Back up the intended database first and verify the local `DATABASE_URL` points t
 
 ## Deployment notes
 
-`render.yaml` describes the Python web service, health check, one-worker start command, and production environment settings. It has `autoDeploy: false`; deployments are initiated manually in the hosting environment, followed by build/runtime log and `/ready` verification.
+`render.yaml` describes the Python web service, health check, one-worker start command, and production environment settings. It has `autoDeploy: false`, so a GitHub upload does not itself deploy the release. Use the intended branch and trigger a manual Render deployment, then check build/runtime logs and `/ready`.
 
-QStash remains disabled until the signed destination, current/next signing keys, enable flag, and reset-generated order boundary are set in Render. The QStash API token is used locally by `scripts/sync_qstash_schedule.py` to create or remove the schedule; it does not belong in Render or GitHub. See the operational checklist for exact sequencing and troubleshooting:
+QStash remains inactive until the signed destination, current/next signing keys, enable flags, and order boundary are set in Render. For a new database, set the lifecycle boundary to `0`. The sync script installs a single callback schedule at the configured interval (30 minutes by default) and retires the old V22 hourly schedule. The QStash API token is used locally by `scripts/sync_qstash_schedule.py`; it does not belong in Render or GitHub. See the V23 deployment guide for exact sequencing.
 
 - [V22 technical architecture](docs/v22/TECHNICAL_ARCHITECTURE.md)
+- [V23 technical architecture](docs/v23/TECHNICAL_ARCHITECTURE.md)
+- [V23 new Neon database deployment](docs/v23/NEW_DATABASE_DEPLOYMENT.md)
+- [V23 release notes](docs/v23/RELEASE_NOTES.md)
 - [Execution and troubleshooting reference](docs/v22/EXECUTION_TROUBLESHOOTING.md)
 - [V22 release notes](docs/v22/RELEASE_NOTES.md)
 - [Interview preparation](docs/v22/INTERVIEW_PREPARATION.md)

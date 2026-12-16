@@ -29,6 +29,10 @@ services:
         value: "false"
       - key: ORDER_LIFECYCLE_MIN_ORDER_ID
         value: "0"
+      - key: CONTINUOUS_ORDERS_ENABLED
+        value: "false"
+      - key: CONTINUOUS_ORDER_INTERVAL_MINUTES
+        value: "30"
       - key: ORDER_LIFECYCLE_DESTINATION_URL
         sync: false
       - key: SCHEDULER_TIMEZONE

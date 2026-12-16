@@ -242,6 +242,28 @@ class ScheduledTransactionRun(Base):
     message: Mapped[str] = mapped_column(Text, default="")
 
 
+class SimulatedRestockEvent(Base):
+    __tablename__ = "simulated_restock_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    idempotency_key: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    quantity_added: Mapped[int] = mapped_column(Integer)
+    quantity_before: Mapped[int] = mapped_column(Integer)
+    quantity_after: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+    product: Mapped[Product] = relationship()
+
+
+class ContinuousOrderSlot(Base):
+    __tablename__ = "continuous_order_slots"
+    slot_key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    status: Mapped[str] = mapped_column(String(20), default="running", index=True)
+    order_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    message: Mapped[str] = mapped_column(Text, default="")
+
+
 class OlistSourceArchive(Base):
     __tablename__ = "olist_source_archives"
     __table_args__ = (UniqueConstraint("source_id", "file_name", name="uq_olist_source_archive_file"),)

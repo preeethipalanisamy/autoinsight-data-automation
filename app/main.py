@@ -21,7 +21,8 @@ from app.core.security import (create_access_token, get_current_customer, hash_p
                                require_admin, verify_password)
 from app.models import (Category, Customer, DataQualityIssue, FulfillmentEvent, Inventory, Order,
                         OrderItem, OrderStatusHistory, Payment, PipelineRun, Product,
-                        RawSourceRecord, Seller, ScheduledTransactionRun, OlistSourceArchive, utcnow)
+                        RawSourceRecord, Seller, ScheduledTransactionRun, SimulatedRestockEvent,
+                        OlistSourceArchive, utcnow)
 from app.schemas import (CheckoutRequest, InventoryUpdate, LoginRequest, ProductCreate,
                          RegisterRequest, ScenarioRequest, SimulationBatchRequest, SimulationConfigRequest,
                          ProductUpdate, SellerCreate, SellerUpdate, CustomerStatusUpdate,
@@ -427,12 +428,18 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
         if not destination or not verify_qstash_signature(signature, body, destination,
                 settings.qstash_current_signing_key, settings.qstash_next_signing_key):
             raise HTTPException(status_code=401, detail="Invalid scheduler signature.")
+        continuous_result = {"status": "disabled", "message": "Continuous synthetic orders are disabled."}
+        if getattr(settings, "continuous_orders_enabled", False):
+            from app.services.continuous_marketplace import generate_continuous_order
+            continuous_result = generate_continuous_order(
+                db, interval_minutes=getattr(settings, "continuous_order_interval_minutes", 30))
         lifecycle_result = process_due_order_lifecycle(
             db, settings.order_lifecycle_min_order_id, limit=40)
         # The same low-frequency signed callback also collects visitor checkouts
         # into analytics. This avoids a resident Render worker or public polling.
         pipeline_result = run_incremental_pipeline(db)
-        return {"status": "success", "lifecycle": lifecycle_result,
+        return {"status": "success", "continuous_orders": continuous_result,
+                "lifecycle": lifecycle_result,
                 "pipeline": pipeline_result}
 
     @app.post("/api/scheduler/transactions")
@@ -448,6 +455,19 @@ def create_app(database_engine=None, enable_background: bool = True) -> FastAPI:
     @app.get("/api/admin/marketplace/summary")
     def admin_marketplace_summary(_: Customer = Depends(require_admin), db: Session = Depends(get_db)):
         return marketplace_admin_summary(db)
+
+    @app.get("/api/admin/inventory/restocks")
+    def simulated_restock_history(limit: int = Query(default=20, ge=1, le=100),
+                                  _: Customer = Depends(require_admin), db: Session = Depends(get_db)):
+        rows = db.execute(select(Inventory, Product, SimulatedRestockEvent)
+            .join(Product, Product.id == Inventory.product_id)
+            .join(SimulatedRestockEvent, SimulatedRestockEvent.product_id == Product.id)
+            .order_by(SimulatedRestockEvent.created_at.desc())
+            .limit(limit)).all()
+        return [{"sku": product.sku, "product": product.name, "quantity_added": event.quantity_added,
+                 "quantity_before": event.quantity_before, "quantity_after": event.quantity_after,
+                 "simulated": True, "created_at": event.created_at.isoformat()}
+                for inventory, product, event in rows]
 
     @app.get("/api/admin/dashboard")
     def admin_dashboard_payload(source_id: str = Query("AUTOINSIGHT_SYNTHETIC"),

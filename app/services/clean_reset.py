@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session, joinedload
 from app.models import (AnalyticsOrderFact, DataQualityIssue, FulfillmentEvent, Inventory,
                         Order, OrderItem, OrderStatusHistory, Payment, PipelineRun,
                         Product, RawSourceRecord, ScheduledTransactionConfig,
-                        ScheduledTransactionRun, Watermark, utcnow)
+                        ScheduledTransactionRun, SimulatedRestockEvent,
+                        ContinuousOrderSlot, Watermark, utcnow)
 from app.services.seed import opening_inventory_values
 
 ACTIVE_SOURCE_IDS = ("AUTOINSIGHT_SYNTHETIC", "AUTOINSIGHT_HISTORICAL")
@@ -34,6 +35,8 @@ def reset_marketplace_to_launch_state(db: Session) -> dict[str, int]:
     db.execute(delete(Payment))
     db.execute(delete(OrderItem))
     db.execute(delete(Order))
+    db.execute(delete(SimulatedRestockEvent))
+    db.execute(delete(ContinuousOrderSlot))
 
     # The clean launch starts with one analytics source and no prior pipeline cursor.
     db.execute(delete(DataQualityIssue).where(DataQualityIssue.source_id.in_(ACTIVE_SOURCE_IDS)))
