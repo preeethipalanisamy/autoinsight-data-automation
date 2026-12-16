@@ -17,6 +17,7 @@ dependencies = [
   "alembic>=1.13,<2",
   "PyJWT>=2.8,<3",
   "httpx>=0.27,<1",
+  "psutil>=5.9,<7",
 ]
 
 [project.optional-dependencies]
