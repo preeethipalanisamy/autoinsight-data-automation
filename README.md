@@ -1,5 +1,6 @@
 # AutoInsight Market | Marketplace Analytics & Data Automation
 
+**Explore the walkthrough:** https://github.com/user-attachments/assets/7db028f6-c472-46f4-827a-39db006e35ba
 **Live website:** [https://autoinsight-market.onrender.com](https://autoinsight-market.onrender.com)  
 **Project:** A synthetic e-commerce marketplace and automated analytics workflow  
 **Data:** Fictional transactions, customers, sellers, payments, inventory, and fulfillment events
